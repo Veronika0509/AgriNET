@@ -1,87 +1,131 @@
 /**
- * Universal (custom) marker.
+ * Universal marker (Jeff's "Universal Marker App Developer Spec v3", 2026-12-02).
  *
  * A unit gets this marker when its layer (TSGmarkers.locall) has a row in the
- * backend UniMarker parameter table. The backend resolves server/db/table/field
- * from that row — the app only ever sends a sensorId and draws whatever
- * parameters come back. Nothing marker-specific is hardcoded here.
+ * server's uni_marker table. Everything the app needs (colors, size, divider,
+ * freshness, units) comes back in the API responses below — nothing marker-specific
+ * is hardcoded here.
  *
- * The contract below is OUR PROPOSAL to the backend (Todd) — the endpoint does
- * not exist yet (2026-11-26: /api/map/universal → 404). Until it does, use the
- * dev mock (see UNIVERSAL_MOCK_SENSOR_IDS).
+ * Universal markers are NOT in api/map/sites: they come from api/map/universal-sites
+ * and are merged into the site list (see getSiteList). Every marker/chart/battery call
+ * sends the marker's own TSGmarkers row id as markerId, because one unit number can be
+ * several markers (one per site/layer).
  */
 export const UNIVERSAL_MARKER_TYPE = "universal" as const;
 
-export const UNIVERSAL_MARKER_ENDPOINT = "https://app.agrinet.us/api/map/universal";
+const API = "https://app.agrinet.us/api";
+export const UNIVERSAL_SITES_ENDPOINT = `${API}/map/universal-sites`;
+export const UNIVERSAL_MARKER_ENDPOINT = `${API}/map/universal`;
+export const UNIVERSAL_CHART_ENDPOINT = `${API}/chart/universal`;
+export const UNIVERSAL_BATTERY_ENDPOINT = `${API}/chart/universal-battery`;
 
-/** One row of the UniMarker parameter table, as the app needs it for the map marker. */
-export interface UniversalMarkerParams {
-  /** Layer name shown on the map (same value as TSGmarkers.locall). */
-  layerName: string;
-  /** Unit of measure of D1, e.g. "F", "pH", "EC", "PSI", "ppm". */
-  unit: string;
-  /** Data age thresholds in hours: <= green → green border, <= yellow → yellow, >= skull → skull, otherwise red. */
-  freshnessHours: {
-    green: number;
-    yellow: number;
-    skull: number;
-  };
-  /** Hex colors, with or without "#". */
-  upperBgColor: string;
-  lowerBgColor: string;
-  lineColor: string;
-  /** Y value of the 1px black line that divides the upper and lower background. null → single (upper) background. */
-  dividerValue: number | null;
-  /** Marker sparkline period in hours. */
-  periodHours: number;
-  /** Marker size in px. */
-  width: number;
-  height: number;
-  /** Show the latest value above the sparkline, like the Temp RH marker. */
-  showLatestValue: boolean;
-}
-
-export interface UniversalDataPoint {
-  DateTime: string;
+/** Time is in the unit's own time zone, "yyyy-MM-dd HH:mm". value is null for a missing reading. */
+export interface UniversalPoint {
+  time: string;
   value: number | null;
 }
 
-/** Proposed response of GET /api/map/universal?sensorId=&userId= */
+export type UniversalFreshness = "green" | "yellow" | "old" | "skull" | "nodata";
+
+/** GET api/map/universal?sensorId=&markerId= */
 export interface UniversalMarkerResponse {
-  params: UniversalMarkerParams;
-  /** D1 values for the last params.periodHours, oldest first. */
-  data: UniversalDataPoint[];
-  /** Battery voltage, null if the unit doesn't report it. */
+  sensorId: string;
+  markerId: number;
+  site: string;
+  /** The unit's field name, used for the bottom title. */
+  name: string;
+  layer: string;
+  value: number | null;
+  unit: string;
+  time: string | null;
+  ageHours: number | null;
+  freshness: UniversalFreshness;
+  /** Volts; null hides the battery line. */
   battery: number | null;
-  alarmEnabled?: boolean;
-  /** Optional: if the backend computes freshness itself, it wins over the client-side calculation. */
-  freshness?: UniversalFreshness;
+  alarmEnabled: boolean;
+  showLatestValue: boolean;
+  height: number;
+  width: number;
+  upperBgColor: string;
+  lowerBgColor: string;
+  /** D1 value of the 1px black divider; null = no divider (whole area lowerBgColor). */
+  dividerValue: number | null;
+  lineColor: string;
+  chartHours: number;
+  greenHours: number;
+  yellowHours: number;
+  skullHours: number;
+  autoUpdatePeriodSec: number;
+  /** D1 over the last chartHours hours, oldest first. */
+  chart: UniversalPoint[];
 }
 
-export type UniversalFreshness = "green" | "yellow" | "red" | "skull";
+export interface UniversalChartLine {
+  /** "d1".."d4" */
+  key: string;
+  column: string;
+  unit: string;
+  /** null → use the chart's normal series colors. */
+  color: string | null;
+  data: UniversalPoint[];
+}
 
-export const UNIVERSAL_FRESHNESS_COLORS: Record<Exclude<UniversalFreshness, "skull">, string> = {
+/** GET api/chart/universal?sensorId=&markerId=&days=&endDate= */
+export interface UniversalChartResponse {
+  sensorId: string;
+  markerId: number;
+  site: string;
+  name: string;
+  layer: string;
+  chartBgColor: string;
+  upperBgColor: string;
+  lowerBgColor: string;
+  dividerValue: number | null;
+  dividerLabel: string;
+  hasBattery: boolean;
+  /** D1 always, D2–D4 only when configured. All lines share the same timestamps. */
+  lines: UniversalChartLine[];
+}
+
+/** Marker border colors, matching the other markers (green / yellow / grey "data old"). */
+export const UNIVERSAL_FRESHNESS_COLORS: Record<"green" | "yellow" | "old", string> = {
   green: "#8BF972",
   yellow: "yellow",
-  red: "red",
+  old: "gray",
 };
 
-/** Used when the backend omits a size, so the marker matches Temp RH. */
-export const UNIVERSAL_DEFAULT_SIZE = { width: 58, height: 50 };
+/** Used when the server omits a size, so the marker matches Temp RH. */
+export const UNIVERSAL_DEFAULT_SIZE = { width: 55, height: 55 };
+
+/** Used when autoUpdatePeriodSec is missing or nonsense. */
+export const UNIVERSAL_DEFAULT_REFRESH_SEC = 180;
+
+export const isUniversalSensor = (sensorItem: { markerType?: unknown }): boolean =>
+  sensorItem.markerType === UNIVERSAL_MARKER_TYPE;
 
 /**
- * DEV ONLY. While the backend endpoint is missing, sensorIds listed in
- * VITE_UNIVERSAL_MOCK_SENSOR_IDS (comma separated, in .env.local) are drawn as
- * universal markers with generated data, whatever their real markerType is.
- * Always empty in production builds.
+ * Color from the settings table as amCharts/CSS can use it: trimmed (the table has had values
+ * with a leading newline), "#" added when missing. Falls back when empty or not a hex color.
  */
-export const UNIVERSAL_MOCK_SENSOR_IDS: string[] = import.meta.env.DEV
-  ? String(import.meta.env.VITE_UNIVERSAL_MOCK_SENSOR_IDS ?? "")
-      .split(",")
-      .map((id) => id.trim())
-      .filter(Boolean)
-  : [];
+export const cleanUniversalColor = (color: string | null | undefined, fallback: string): string => {
+  const trimmed = (color ?? "").trim();
+  if (!trimmed) return fallback;
+  const hex = trimmed.startsWith("#") ? trimmed : `#${trimmed}`;
+  return /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.test(hex) ? hex : fallback;
+};
 
-export const isUniversalSensor = (sensorItem: { markerType?: unknown; sensorId?: unknown }): boolean =>
-  sensorItem.markerType === UNIVERSAL_MARKER_TYPE ||
-  UNIVERSAL_MOCK_SENSOR_IDS.includes(String(sensorItem.sensorId));
+/** True for a background dark enough that text on it should be white (relative luminance). */
+export const isDarkUniversalColor = (hex: string): boolean => {
+  const full = hex.length === 4 ? `#${hex[1]}${hex[1]}${hex[2]}${hex[2]}${hex[3]}${hex[3]}` : hex;
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const c = parseInt(full.slice(i, i + 2), 16) / 255;
+    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b < 0.25;
+};
+
+/**
+ * Parses the server's "yyyy-MM-dd HH:mm" (unit's local time) as a local Date.
+ * The plain space form isn't valid ISO and Safari/iOS returns Invalid Date for it.
+ */
+export const parseUniversalTime = (time: string): number => new Date(time.replace(" ", "T")).getTime();

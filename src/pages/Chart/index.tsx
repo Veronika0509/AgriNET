@@ -10,6 +10,7 @@ import {Alarm} from "./components/Alarm";
 import {alarmDataProcessing} from "./functions/alarmDataProcessing";
 import {ValveChartPage} from "./components/types/valve";
 import {FuelChartPage} from "./components/types/wxet/components/fuel";
+import {UniversalChartPage} from "./components/types/universal";
 import { useAppContext } from "../../context/AppContext";
 
 // Типы
@@ -291,6 +292,17 @@ const Chart = (props: ChartProps) => {
             setSiteId={props.setSiteId}
           />
         )
+      case 'universal':
+        return (
+          <UniversalChartPage
+            sensorId={props.siteId}
+            userId={props.userId}
+            isMobile={isMobile}
+            setIsMobile={setIsMobile}
+            additionalChartData={props.additionalChartData}
+            setAlarm={setAlarm}
+          />
+        )
       default:
         return null;
     }
@@ -320,6 +332,7 @@ const Chart = (props: ChartProps) => {
           setAlarm={setAlarm}
           sensorId={props.siteId}
           alarmData={alarmData as any}
+          setAlarmData={setAlarmData as any}
           emailOrTel1={alarmEmailOrTel1}
           setEmailOrTel1={setAlarmEmailOrTel1}
           emailOrTel2={alarmEmailOrTel2}

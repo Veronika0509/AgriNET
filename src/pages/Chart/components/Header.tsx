@@ -10,7 +10,7 @@ import {settings} from "ionicons/icons";
 
 interface HeaderProps {
   type: 'chartPage' | 'alarmPage' | 'valveArchiveModal' | 'valveSettingsModal' | 'valveCreateModal' | 'addValveModal'
-  chartType?: 'moist' | 'temp' | 'wxet' | 'fuel' | 'valve'
+  chartType?: 'moist' | 'temp' | 'wxet' | 'fuel' | 'valve' | 'universal'
   siteName?: string
   sensorId?: string | number
   moistSensorId?: string | number

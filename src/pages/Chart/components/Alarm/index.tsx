@@ -5,15 +5,18 @@ import {
 } from "@ionic/react";
 import {AlarmItemTelOrEmail} from "./components/AlarmItemTelOrEmail";
 import {AlarmItemSetpoints} from "./components/AlarmItemSetpoints";
+import {CooldownControl} from "../../../Alarms/components/CooldownControl";
 
 interface AlarmData {
   lowField: string;
   highField: string;
+  cooldownMins?: number | null;
 }
 
 interface AlarmProps {
   sensorId: string;
   alarmData: AlarmData;
+  setAlarmData: (update: (prev: AlarmData) => AlarmData) => void;
   emailOrTel1: string;
   setEmailOrTel1: (value: string) => void;
   emailOrTel2: string;
@@ -46,31 +49,6 @@ export const Alarm = (props: AlarmProps) => {
   return (
     <IonContent>
       <div className={s.alarm_container}>
-        <IonText className={s.alarm_textTitle}>Email/SMS</IonText>
-        <AlarmItemTelOrEmail
-          name="1"
-          sensorId={props.sensorId}
-          emailOrTel={props.emailOrTel1}
-          setEmailOrTel={props.setEmailOrTel1}
-          setIsLowSetpointEnabled={props.setIsLowSetpointEnabled}
-          setIsHighSetpointEnabled={props.setIsHighSetpointEnabled}
-        ></AlarmItemTelOrEmail>
-        <AlarmItemTelOrEmail
-          name="2"
-          sensorId={props.sensorId}
-          emailOrTel={props.emailOrTel2}
-          setEmailOrTel={props.setEmailOrTel2}
-          setIsLowSetpointEnabled={props.setIsLowSetpointEnabled}
-          setIsHighSetpointEnabled={props.setIsHighSetpointEnabled}
-        ></AlarmItemTelOrEmail>
-        <AlarmItemTelOrEmail
-          name="3"
-          sensorId={props.sensorId}
-          emailOrTel={props.emailOrTel3}
-          setEmailOrTel={props.setEmailOrTel3}
-          setIsLowSetpointEnabled={props.setIsLowSetpointEnabled}
-          setIsHighSetpointEnabled={props.setIsHighSetpointEnabled}
-        ></AlarmItemTelOrEmail>
         <IonText className={s.alarm_textTitle}>Setpoints</IonText>
         {props.fieldsLabelsData && (
           <>
@@ -114,6 +92,38 @@ export const Alarm = (props: AlarmProps) => {
             ></AlarmItemSetpoints>
           </>
         )}
+        <IonText className={s.alarm_textTitle}>Repeat Alarm Text</IonText>
+        <CooldownControl
+          variant="chart"
+          sensorId={props.sensorId}
+          value={props.alarmData ? props.alarmData.cooldownMins ?? null : undefined}
+          onSaved={(saved) => props.setAlarmData((prev) => ({...prev, ...saved} as AlarmData))}
+        />
+        <IonText className={s.alarm_textTitle}>Email/SMS</IonText>
+        <AlarmItemTelOrEmail
+          name="1"
+          sensorId={props.sensorId}
+          emailOrTel={props.emailOrTel1}
+          setEmailOrTel={props.setEmailOrTel1}
+          setIsLowSetpointEnabled={props.setIsLowSetpointEnabled}
+          setIsHighSetpointEnabled={props.setIsHighSetpointEnabled}
+        ></AlarmItemTelOrEmail>
+        <AlarmItemTelOrEmail
+          name="2"
+          sensorId={props.sensorId}
+          emailOrTel={props.emailOrTel2}
+          setEmailOrTel={props.setEmailOrTel2}
+          setIsLowSetpointEnabled={props.setIsLowSetpointEnabled}
+          setIsHighSetpointEnabled={props.setIsHighSetpointEnabled}
+        ></AlarmItemTelOrEmail>
+        <AlarmItemTelOrEmail
+          name="3"
+          sensorId={props.sensorId}
+          emailOrTel={props.emailOrTel3}
+          setEmailOrTel={props.setEmailOrTel3}
+          setIsLowSetpointEnabled={props.setIsLowSetpointEnabled}
+          setIsHighSetpointEnabled={props.setIsHighSetpointEnabled}
+        ></AlarmItemTelOrEmail>
       </div>
     </IonContent>
   )

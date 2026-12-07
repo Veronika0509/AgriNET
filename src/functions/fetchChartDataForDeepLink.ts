@@ -9,6 +9,8 @@ import { getValveData } from '../pages/Map/data/types/valve/getValveData'
 import { getSensorItems } from '../pages/Map/data/getSensorItems'
 
 interface DeepLinkSetters {
+  /** Universal chart: the marker row from the URL, if any. */
+  markerId?: string
   setChartData: (data: SensorData[]) => void
   setAdditionalChartData: (data: any) => void
   setSiteId: (id: SiteId) => void
@@ -118,6 +120,21 @@ export async function fetchChartDataForDeepLink(
       case 'fuel': {
         const chartResponse = await getFuelMainChartData(sensorId)
         setters.setChartData(chartResponse.data.data)
+        break
+      }
+
+      case 'universal': {
+        // The chart page loads its own data; it only needs which marker row (and its layer).
+        const universal = getSensorItems('universal', sites as any) as any[]
+        const marker =
+          universal.find((item) => item.sensorId === sensorId && String(item.id) === setters.markerId) ??
+          universal.find((item) => item.sensorId === sensorId)
+        if (!marker) return false
+        const layer = (sites as any[])
+          .flatMap((site) => site.layers ?? [])
+          .find((l: any) => (l.markers ?? []).some((m: any) => m.id === marker.id))?.name ?? ''
+        setters.setChartData([])
+        setters.setAdditionalChartData({ markerId: marker.id, layer })
         break
       }
 

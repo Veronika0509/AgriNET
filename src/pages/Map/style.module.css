@@ -1428,3 +1428,11 @@
   --highlight-height: 0;
   --highlight-color-focused: transparent;
 }
+/* Universal marker: no readings in its chart period */
+.overlay_universalNoData {
+  justify-content: center;
+  background: #9e9e9e;
+  color: #fff;
+  font-size: 10px;
+  font-weight: bold;
+}

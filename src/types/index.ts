@@ -14,7 +14,7 @@ export const createUserId = (id: number): UserId => id as UserId;
 
 // Union types with constants
 export type SensorType = 'moist' | 'temp' | 'valve' | 'wxet' | 'fuel';
-export type ChartPageType = 'moist' | 'temp' | 'valve' | 'wxet' | 'fuel';
+export type ChartPageType = 'moist' | 'temp' | 'valve' | 'wxet' | 'fuel' | 'universal';
 export type FreshnessType = '30m' | '60m' | '2h' | '6h' | '12h' | '24h' | 'old';
 export type MetricType = 'AMERICA' | 'METRIC';
 export type ValveStatus = 'ON' | 'OFF';

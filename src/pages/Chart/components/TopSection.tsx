@@ -30,6 +30,8 @@ interface TopSectionProps {
   setNwsForecastDays?: (value: unknown) => void;
   zoomMode?: boolean;
   setZoomMode?: (value: boolean) => void;
+  /** Universal chart: show the Battery button only when the layer has a battery column. */
+  hasBattery?: boolean;
   [key: string]: unknown;
 }
 
@@ -90,7 +92,7 @@ const TopSection = (props: TopSectionProps) => {
     <div className={s.topSection_mainContainer}>
       {/* Primary Controls Row */}
       <div
-        className={`${s.topSection_primaryRow} ${props.type === 'fuel' && s.topSection_fuelPrimaryRow} ${props.type === 'moist' && s.topSection_moistPrimaryRow} ${(props.type === "temp" || props.type === "wxet") && s.topSection_wxetPrimaryRow}`}>
+        className={`${s.topSection_primaryRow} ${props.type === 'fuel' && s.topSection_fuelPrimaryRow} ${(props.type === 'moist' || props.type === 'universal') && s.topSection_moistPrimaryRow} ${(props.type === "temp" || props.type === "wxet") && s.topSection_wxetPrimaryRow}`}>
         <div className={s.topSection_dateTimeWrapper}>
           <DateTimePicker
             sensorId={props.sensorId}
@@ -174,6 +176,30 @@ const TopSection = (props: TopSectionProps) => {
           </div>
         )}
 
+        {props.type === "universal" && (
+          <div className={s.topSection_moistAddAlarm}>
+            {props.hasBattery && (
+              <div className={s.topSection_chartsSection}>
+                <span className={s.topSection_sectionLabel}>Charts:</span>
+                <div className={s.topSection_chartsButtons}>
+                  <IonButton
+                    fill={props.batteryChartShowed ? "outline" : "solid"}
+                    size="small"
+                    className={s.topSection_chartButton}
+                    onClick={() => props.setBatteryChartShowed?.(!props.batteryChartShowed)}
+                  >
+                    Battery
+                  </IonButton>
+                </div>
+              </div>
+            )}
+            <IonButton fill="outline" className={s.topSection_addAlarm} onClick={() => props.setAlarm?.(true)}>
+              <IonIcon slot="start" icon={alarmOutline}></IonIcon>
+              Add Alarm
+            </IonButton>
+          </div>
+        )}
+
         {(props.type === "temp" || props.type === "wxet") && (
           <div className={`${s.topSection_wxetAddAlarm} ${s.topSection_tempAddAlarm}`}>
             <div
@@ -248,6 +274,15 @@ const TopSection = (props: TopSectionProps) => {
                   Comments
                 </IonToggle>
               </>
+            )}
+            {props.type === "universal" && (
+              <IonToggle
+                className={s.topSection_compactToggle}
+                checked={!!props.isCommentsShowed}
+                onIonChange={(event: CustomEvent) => props.setIsCommentsShowed?.(event.detail.checked)}
+              >
+                Comments
+              </IonToggle>
             )}
             <IonToggle
               className={`${s.topSection_compactToggle} ${props.type === "moist" ? s.topSection_moistCompactToggle : ''}`}

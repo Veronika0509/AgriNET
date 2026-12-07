@@ -26,10 +26,17 @@ interface ExportProps {
   userId: string | number,
   // Dates currently selected in the chart page TopSection
   startDate?: string,
-  endDate?: string
+  endDate?: string,
+  /**
+   * Builds the file in the app instead of the server's api/chart/export (which has no
+   * chartCode for universal charts). Gets the chosen range (local "yyyy-MM-ddTHH:mm:ss.SSS").
+   */
+  onDownload?: (fromDate: string, toDate: string, format: 'csv' | 'tab') => Promise<void>
+  /** Time zone of the From/To pickers; default "UTC". */
+  timeZoneLabel?: string
 }
 
-export const Export: React.FC<ExportProps> = ({chartCode, sensorId, userId, startDate, endDate}) => {
+export const Export: React.FC<ExportProps> = ({chartCode, sensorId, userId, startDate, endDate, onDownload, timeZoneLabel}) => {
   const toDateValue: string = formatDateToISO(new Date())
   const fromDateValue = new Date(toDateValue)
   const [fromDate, setFromDate] = useState(formatDateToISO(new Date(fromDateValue.setDate(new Date(toDateValue).getDate() - 30))))
@@ -44,6 +51,9 @@ export const Export: React.FC<ExportProps> = ({chartCode, sensorId, userId, star
   const mSumModal = useRef<HTMLIonModalElement>(null);
   const tempRhModal = useRef<HTMLIonModalElement>(null);
   const weather_leafModal = useRef<HTMLIonModalElement>(null);
+  const universalModal = useRef<HTMLIonModalElement>(null);
+  const [isDownloading, setIsDownloading] = useState(false)
+  const [downloadError, setDownloadError] = useState<string | undefined>(undefined)
 
   const modalRefs: Record<string, React.RefObject<HTMLIonModalElement>> = {
     m: mModal,
@@ -51,6 +61,7 @@ export const Export: React.FC<ExportProps> = ({chartCode, sensorId, userId, star
     mSum: mSumModal,
     tempRh: tempRhModal,
     weather_leaf: weather_leafModal,
+    universal: universalModal,
   };
 
   useEffect(() => {
@@ -86,6 +97,20 @@ export const Export: React.FC<ExportProps> = ({chartCode, sensorId, userId, star
     // Unless the user picked other dates in the modal, export exactly the TopSection range
     const exportFromDate = isDateEditedInModal ? fromDate : getTopSectionDate(startDate, fromDate)
     const exportToDate = isDateEditedInModal ? toDate : getTopSectionDate(endDate, toDate)
+    if (onDownload) {
+      setIsDownloading(true)
+      setDownloadError(undefined)
+      try {
+        await onDownload(exportFromDate, exportToDate, format === 'Comma-separated' ? 'csv' : 'tab')
+        modalRefs[chartCode]?.current?.dismiss()
+      } catch (error) {
+        console.error('Export failed:', error)
+        setDownloadError('Could not load the data. Please try again.')
+      } finally {
+        setIsDownloading(false)
+      }
+      return
+    }
     const fromDateForFile = exportFromDate.replace('T', '%20').substring(0, 18)
     const toDateForFile = exportToDate.replace('T', '%20').substring(0, 18)
     const url = `https://app.agrinet.us/api/chart/export?sensorId=${sensorId}`
@@ -115,8 +140,8 @@ export const Export: React.FC<ExportProps> = ({chartCode, sensorId, userId, star
             </div>
             <div className={s.export_modalBody}>
               <IonItem className={s.export_item}>
-                <ExportDateTime type={'from'} idPrefix={chartCode} value={fromDate} setValue={(v) => { if (v !== null) { setFromDate(v); setIsDateEditedInModal(true) } }}/>
-                <ExportDateTime type={'to'} idPrefix={chartCode} value={toDate} setValue={(v) => { if (v !== null) { setToDate(v); setIsDateEditedInModal(true) } }}/>
+                <ExportDateTime type={'from'} idPrefix={chartCode} timeZoneLabel={timeZoneLabel} value={fromDate} setValue={(v) => { if (v !== null) { setFromDate(v); setIsDateEditedInModal(true) } }}/>
+                <ExportDateTime type={'to'} idPrefix={chartCode} timeZoneLabel={timeZoneLabel} value={toDate} setValue={(v) => { if (v !== null) { setToDate(v); setIsDateEditedInModal(true) } }}/>
               </IonItem>
               <div className={s.export_container}>
                 <IonText color='light'>Format</IonText>
@@ -131,6 +156,7 @@ export const Export: React.FC<ExportProps> = ({chartCode, sensorId, userId, star
               </div>
               <div className={s.export_container}>
                 {validationResult && <IonText color='danger'>Validation Error: {validationResult}</IonText>}
+                {downloadError && <IonText color='danger'>{downloadError}</IonText>}
               </div>
             </div>
             <div className={s.mixed_modalFooter}>
@@ -138,7 +164,7 @@ export const Export: React.FC<ExportProps> = ({chartCode, sensorId, userId, star
                 <IonToolbar className={s.mixed_bottomButtons}>
                   <IonButtons slot='end'>
                     <IonButton onClick={() => modalRefs[chartCode].current?.dismiss()}>Cancel</IonButton>
-                    <IonButton onClick={onDownloadClick} disabled={!!validationResult}>Download</IonButton>
+                    <IonButton onClick={onDownloadClick} disabled={!!validationResult || isDownloading}>Download</IonButton>
                   </IonButtons>
                 </IonToolbar>
               </IonFooter>

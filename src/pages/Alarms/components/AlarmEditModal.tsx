@@ -16,11 +16,15 @@ import {
 } from "@ionic/react";
 import { addOutline, closeOutline } from "ionicons/icons";
 import s from "../style.module.css";
+import { COOLDOWN_HELP, COOLDOWN_LABEL, CooldownControl } from "./CooldownControl";
 import {
+  COOLDOWN_PRESETS,
+  cooldownError,
   getUnitAlarm,
   getUnitFieldLabels,
   hasContact,
   runLimited,
+  setCooldown,
   setSetpoint,
   setSetpointEnabled,
   setSetpointField,
@@ -64,6 +68,10 @@ const SIDES: { side: SetpointSide; label: string }[] = [
   { side: "high", label: "High alarm" },
 ];
 
+/** Bulk cooldown choice: "keep", a preset in minutes, or "custom" (typed in cooldownCustom). */
+const COOLDOWN_KEEP = "keep";
+const COOLDOWN_CUSTOM = "custom";
+
 /** How many selected units are listed before "+N more". */
 const PREVIEW_COUNT = 6;
 
@@ -88,6 +96,8 @@ export const AlarmEditModal = ({ targets, alarms, onClose, onUpdated, notify, on
   const [saving, setSaving] = useState(false);
   const [skipped, setSkipped] = useState<string[]>([]);
   const [showAllTargets, setShowAllTargets] = useState(false);
+  const [cooldownChoice, setCooldownChoice] = useState<string>(COOLDOWN_KEEP);
+  const [cooldownCustom, setCooldownCustom] = useState("");
 
   // Reset the form whenever the modal opens for a new set of units.
   const targetKey = targets.map((t) => t.sensorId).join(",");
@@ -95,6 +105,8 @@ export const AlarmEditModal = ({ targets, alarms, onClose, onUpdated, notify, on
     if (!isOpen) return;
     setSkipped([]);
     setShowAllTargets(false);
+    setCooldownChoice(COOLDOWN_KEEP);
+    setCooldownCustom("");
     setDrafts({ low: draftFrom(singleAlarm, "low"), high: draftFrom(singleAlarm, "high") });
     setFieldLabels(null);
     if (!single) return;
@@ -115,13 +127,25 @@ export const AlarmEditModal = ({ targets, alarms, onClose, onUpdated, notify, on
   // Bulk: units whose alarms can't be turned on because they have nowhere to send them.
   const withoutContact = single ? [] : targets.filter((t) => alarms[t.sensorId] && !hasContact(alarms[t.sensorId] as UnitAlarm));
 
+  /** Bulk cooldown to apply: null = no change. */
+  const bulkCooldown = (): string | null => {
+    if (single || cooldownChoice === COOLDOWN_KEEP) return null;
+    return cooldownChoice === COOLDOWN_CUSTOM ? cooldownCustom.trim() : cooldownChoice;
+  };
+
   const nothingToApply =
-    !single && SIDES.every(({ side }) => drafts[side].value.trim() === "" && drafts[side].enabled === "keep");
+    !single &&
+    cooldownChoice === COOLDOWN_KEEP &&
+    SIDES.every(({ side }) => drafts[side].value.trim() === "" && drafts[side].enabled === "keep");
 
   /** Changes for one unit, compared with what it has now. Returns false if turning on had to be skipped. */
   const applyToUnit = async (sensorId: string): Promise<boolean> => {
     const current = alarms[sensorId];
     let complete = true;
+    const cooldown = bulkCooldown();
+    if (cooldown !== null && Number(cooldown) !== current?.cooldownMins) {
+      await setCooldown(sensorId, Number(cooldown));
+    }
     for (const { side } of SIDES) {
       const draft = drafts[side];
       const before = draftFrom(current, side);
@@ -146,6 +170,12 @@ export const AlarmEditModal = ({ targets, alarms, onClose, onUpdated, notify, on
   };
 
   const save = async () => {
+    const cooldown = bulkCooldown();
+    const invalidCooldown = cooldown === null ? null : cooldownError(cooldown);
+    if (invalidCooldown) {
+      notify(`${COOLDOWN_LABEL}: ${invalidCooldown}`, "warning");
+      return;
+    }
     for (const { side, label } of SIDES) {
       const raw = drafts[side].value.trim();
       if (raw !== "" && !Number.isFinite(Number(raw))) {
@@ -300,6 +330,56 @@ export const AlarmEditModal = ({ targets, alarms, onClose, onUpdated, notify, on
               </div>
             </section>
           ))}
+
+          <section className={s.formSection}>
+            <h3 className={s.formSectionTitle}>Repeat alarm text</h3>
+            {single ? (
+              <CooldownControl
+                sensorId={single.sensorId}
+                value={singleAlarm ? singleAlarm.cooldownMins ?? null : undefined}
+                onSaved={(saved) => singleAlarm && onUpdated({ [single.sensorId]: { ...singleAlarm, ...saved } })}
+              />
+            ) : (
+              <>
+                <div className={s.formRow}>
+                  <span className={s.formLabel}>Every</span>
+                  <IonSelect
+                    className={s.formControl}
+                    interface="popover"
+                    value={cooldownChoice}
+                    aria-label={COOLDOWN_LABEL}
+                    onIonChange={(e) => setCooldownChoice(String(e.detail.value))}
+                  >
+                    <IonSelectOption value={COOLDOWN_KEEP}>No change</IonSelectOption>
+                    {COOLDOWN_PRESETS.map((minutes) => (
+                      <IonSelectOption key={minutes} value={String(minutes)}>
+                        {minutes} min
+                      </IonSelectOption>
+                    ))}
+                    <IonSelectOption value={COOLDOWN_CUSTOM}>Custom…</IonSelectOption>
+                  </IonSelect>
+                </div>
+                {cooldownChoice === COOLDOWN_CUSTOM && (
+                  <div className={s.formRow}>
+                    <span className={s.formLabel}>Minutes</span>
+                    <IonInput
+                      className={s.formControl}
+                      type="number"
+                      inputmode="numeric"
+                      min={1}
+                      max={1440}
+                      step="1"
+                      value={cooldownCustom}
+                      placeholder="1 to 1440"
+                      aria-label="Custom cooldown in minutes"
+                      onIonInput={(e) => setCooldownCustom(String(e.detail.value ?? ""))}
+                    />
+                  </div>
+                )}
+                <p className={s.formSubtitle}>{COOLDOWN_HELP}</p>
+              </>
+            )}
+          </section>
 
           {single && !canEnableSingle && (
             <div className={s.hint}>

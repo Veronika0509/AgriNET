@@ -1,26 +1,132 @@
 import * as am5 from "@amcharts/amcharts5";
-import am5themes_Animated from "@amcharts/amcharts5/themes/Animated";
 import * as am5xy from "@amcharts/amcharts5/xy";
 import {checkOverlay} from "../../checkOverlay";
-import type { UniversalChartDataItem } from "./createUniversalMarker";
+import { cleanUniversalColor, parseUniversalTime } from "../../../config/universalMarker";
+import { formatUniversalValue, type UniversalChartDataItem } from "./createUniversalMarker";
 import type { UniversalCustomOverlayInstance } from "../../../components/types/universal/UniversalCustomOverlay";
 
-const toColor = (hex: string) => am5.color(hex.startsWith("#") ? hex : `#${hex}`);
+const toColor = (color: string | null | undefined, fallback: string) => am5.color(cleanUniversalColor(color, fallback));
 
-const markDrawn = (chartData: UniversalChartDataItem, overlays: UniversalCustomOverlayInstance[]) => {
-  overlays.forEach((overlay) => {
-    if (overlay.chartData.mainId === chartData.mainId) {
-      overlay.isUniversalMarkerChartDrawn = true
-      overlay.update();
-    }
-  })
-}
+const findRoot = (elementId: string) => am5.registry.rootElements.find((root) => root.dom?.id === elementId);
+
+/** Disposes the sparkline drawn into elementId, if any. */
+export const disposeUniversalSparkline = (elementId: string) => {
+  findRoot(elementId)?.dispose();
+};
 
 /**
- * Marker sparkline: D1 line over two background colors split at params.dividerValue
- * by a 1px black line. The Y axis scales to the data only — the backgrounds are
- * axis ranges, which never stretch the axis.
+ * Draws (or redraws) the marker sparkline into the element with id item.id:
+ * - D1 over the last chartHours hours in lineColor, Y axis scaled to the line only;
+ * - background upperBgColor above / lowerBgColor below a 1px black divider at dividerValue.
+ *   No divider → lowerBgColor everywhere. A divider outside the line's range is off the
+ *   chart, and the whole area takes the color of the side the line is on;
+ * - the latest value with unit on top when showLatestValue.
+ * Returns the new root, or null when the element isn't in the page.
  */
+export const drawUniversalSparkline = (item: UniversalChartDataItem): am5.Root | null => {
+  const element = document.getElementById(item.id);
+  if (!element) return null;
+  disposeUniversalSparkline(item.id);
+
+  const { marker } = item;
+  const root = am5.Root.new(item.id);
+  // No animation: the sparkline is redrawn on every refresh.
+  root.setThemes([]);
+
+  const chart = root.container.children.push(am5xy.XYChart.new(root, {
+    panX: false,
+    panY: false,
+    paddingTop: 0,
+    paddingLeft: 0,
+    paddingRight: 0,
+    paddingBottom: 0,
+  }));
+  chart.zoomOutButton.set("forceHidden", true);
+
+  const xAxis = chart.xAxes.push(am5xy.DateAxis.new(root, {
+    baseInterval: { timeUnit: "minute", count: 1 },
+    renderer: am5xy.AxisRendererX.new(root, {}),
+  }));
+  xAxis.get("renderer").labels.template.set("forceHidden", true);
+  xAxis.get("renderer").grid.template.set("forceHidden", true);
+
+  const yRenderer = am5xy.AxisRendererY.new(root, {});
+  yRenderer.labels.template.set("forceHidden", true);
+  yRenderer.grid.template.set("forceHidden", true);
+  const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, {
+    // Padding so the line stroke never sits exactly on the plot edge.
+    extraMin: 0.05,
+    extraMax: 0.05,
+    renderer: yRenderer,
+  }));
+
+  // Base fill = lowerBgColor; with a divider, an axis range paints everything above it upperBgColor.
+  // Axis ranges never stretch the axis, so the scale stays the line's own min/max.
+  chart.plotContainer.get("background")?.setAll({
+    stroke: am5.color(0x000000),
+    strokeOpacity: 1,
+    fill: toColor(marker.lowerBgColor, "#D4EDDA"),
+    fillOpacity: 1,
+  });
+
+  if (marker.dividerValue !== null && marker.dividerValue !== undefined) {
+    const upperRange = yAxis.createAxisRange(yAxis.makeDataItem({
+      value: marker.dividerValue,
+      endValue: Number.MAX_SAFE_INTEGER,
+    }));
+    upperRange.get("axisFill")?.setAll({
+      fill: toColor(marker.upperBgColor, "#F8D7DA"),
+      fillOpacity: 1,
+      visible: true,
+    });
+
+    const dividerRange = yAxis.createAxisRange(yAxis.makeDataItem({ value: marker.dividerValue }));
+    dividerRange.get("grid")?.setAll({
+      forceHidden: false,
+      stroke: am5.color(0x000000),
+      strokeOpacity: 1,
+      strokeWidth: 1,
+    });
+  }
+
+  const series = chart.series.push(am5xy.LineSeries.new(root, {
+    xAxis,
+    yAxis,
+    valueYField: "value",
+    valueXField: "date",
+    stroke: toColor(marker.lineColor, "#000000"),
+  }));
+  series.strokes.template.set("strokeWidth", 1.5);
+  // Missing readings (value null) stay in the data so the line shows a gap there.
+  series.data.setAll(marker.chart.map((point) => ({ date: parseUniversalTime(point.time), value: point.value })));
+
+  const latest = marker.showLatestValue ? formatUniversalValue(marker) : null;
+  if (latest) {
+    const labelContainer = am5.Container.new(root, {
+      layout: root.horizontalLayout,
+      width: am5.percent(100),
+      background: am5.Rectangle.new(root, {
+        fill: am5.color(0xffffff),
+        stroke: am5.color(0x000000),
+        strokeWidth: 1,
+      }),
+    });
+    labelContainer.children.push(am5.Label.new(root, {
+      text: latest,
+      fontSize: 14,
+      fontWeight: "400",
+      paddingTop: 0,
+      paddingRight: 0,
+      paddingBottom: 0,
+      paddingLeft: 0,
+    }));
+    chart.topAxesContainer.children.push(labelContainer);
+  }
+
+  return root;
+};
+
+/** First draw, from useChartOverlays once the overlay's element is on the map. */
 export const createUniversalChartForOverlay = async (
   chartData: UniversalChartDataItem,
   roots: Array<{ dispose: () => void }>,
@@ -31,113 +137,15 @@ export const createUniversalChartForOverlay = async (
     if (!document.getElementById(chartData.id)) return
 
     // Chart already drawn into a live element (overlays state changed for another marker).
-    const existingRoot = am5.registry.rootElements.find((root) => root.dom?.id === chartData.id)
-    if (existingRoot) {
-      if (document.body.contains(existingRoot.dom)) {
-        markDrawn(chartData, overlays)
-        return
-      }
-      existingRoot.dispose()
+    const existingRoot = findRoot(chartData.id)
+    if (existingRoot && document.body.contains(existingRoot.dom)) {
+      overlays.filter((o) => o.chartData.mainId === chartData.mainId).forEach((o) => o.markDrawn())
+      return
     }
 
-    const { params } = chartData
-    const root = am5.Root.new(chartData.id)
-    roots.push(root)
-    root.setThemes([am5themes_Animated.new(root)])
-
-    const chart = root.container.children.push(am5xy.XYChart.new(root, {
-      panX: false,
-      panY: false,
-      paddingTop: 0,
-      paddingLeft: 0,
-      paddingRight: 0,
-      paddingBottom: 0,
-    }))
-    chart.zoomOutButton.set("forceHidden", true)
-
-    const xAxis = chart.xAxes.push(am5xy.DateAxis.new(root, {
-      baseInterval: { timeUnit: "minute", count: 1 },
-      renderer: am5xy.AxisRendererX.new(root, {}),
-    }))
-    xAxis.get("renderer").labels.template.set("forceHidden", true)
-    xAxis.get("renderer").grid.template.set("forceHidden", true)
-
-    const yRenderer = am5xy.AxisRendererY.new(root, {})
-    yRenderer.labels.template.set("forceHidden", true)
-    yRenderer.grid.template.set("forceHidden", true)
-    const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, {
-      // Padding so the line stroke never sits exactly on the plot edge.
-      extraMin: 0.05,
-      extraMax: 0.05,
-      renderer: yRenderer,
-    }))
-
-    const plotBackground = chart.plotContainer.get("background")
-    plotBackground?.setAll({
-      stroke: am5.color(0x000000),
-      strokeOpacity: 1,
-      fill: toColor(params.dividerValue === null ? params.upperBgColor : params.lowerBgColor),
-      fillOpacity: 1,
-    })
-
-    if (params.dividerValue !== null) {
-      const upperRange = yAxis.createAxisRange(yAxis.makeDataItem({
-        value: params.dividerValue,
-        endValue: Number.MAX_SAFE_INTEGER,
-      }))
-      upperRange.get("axisFill")?.setAll({
-        fill: toColor(params.upperBgColor),
-        fillOpacity: 1,
-        visible: true,
-      })
-
-      const dividerRange = yAxis.createAxisRange(yAxis.makeDataItem({ value: params.dividerValue }))
-      dividerRange.get("grid")?.setAll({
-        forceHidden: false,
-        stroke: am5.color(0x000000),
-        strokeOpacity: 1,
-        strokeWidth: 1,
-      })
-    }
-
-    const series = chart.series.push(am5xy.LineSeries.new(root, {
-      xAxis,
-      yAxis,
-      valueYField: "value",
-      valueXField: "date",
-      stroke: toColor(params.lineColor),
-    }))
-    series.data.setAll(
-      chartData.data
-        .filter((point) => point.value !== null && point.value !== undefined)
-        .map((point) => ({ date: new Date(point.DateTime).getTime(), value: point.value }))
-    )
-
-    if (params.showLatestValue && chartData.chartValue) {
-      const labelContainer = am5.Container.new(root, {
-        layout: root.horizontalLayout,
-        width: am5.percent(100),
-        background: am5.Rectangle.new(root, {
-          fill: toColor(params.upperBgColor),
-          stroke: am5.color(0x000000),
-          strokeWidth: 1,
-        })
-      })
-      labelContainer.children.push(am5.Label.new(root, {
-        text: chartData.chartValue,
-        fontSize: 14,
-        fontWeight: "400",
-        paddingTop: 0,
-        paddingRight: 0,
-        paddingBottom: 0,
-        paddingLeft: 0,
-      }))
-      chart.topAxesContainer.children.push(labelContainer)
-    }
-
-    series.appear(1000)
-    chart.appear(1000, 100)
-    markDrawn(chartData, overlays)
+    const root = drawUniversalSparkline(chartData)
+    if (root) roots.push(root)
+    overlays.filter((o) => o.chartData.mainId === chartData.mainId).forEach((o) => o.markDrawn())
   } catch (error) {
     console.error(`Error creating universal chart for ${chartData.id}:`, error)
   }

@@ -50,6 +50,7 @@ import { createUserId } from "./types";
 import './App.css'
 import {BudgetEditorTab} from "./pages/BudgetLinesEditor/components/BudgetEditorTab";
 import { useUrlSync } from "./hooks/useUrlSync";
+import { useDevUnitOwnerCheck } from "./hooks/useDevUnitOwnerCheck";
 import { pageToUrl, parseCurrentUrl, isDeepLink, buildUrl } from "./utils/url";
 
 // Force Material ("md") mode on every platform so the iOS app renders the same
@@ -99,10 +100,15 @@ const AppContent: React.FC = () => {
   const [isInitialLoad, setIsInitialLoad] = React.useState(true);
   const [currentPath, setCurrentPath] = React.useState(window.location.pathname);
 
+  const universalMarkerId = chartPageType === 'universal'
+    ? (additionalChartData as unknown as { markerId?: string | number } | undefined)?.markerId
+    : undefined;
   const { restoreFromUrl } = useUrlSync(
-    { page, siteId, chartPageType, userId },
+    { page, siteId, chartPageType, userId, markerId: universalMarkerId },
     { setPage, setSiteId, setSiteName, setChartData, setAdditionalChartData, setChartPageType, setSiteList, setUserId }
   );
+
+  useDevUnitOwnerCheck(userId);
 
   const pageRef = React.useRef(page);
   pageRef.current = page;
@@ -165,7 +171,7 @@ const AppContent: React.FC = () => {
   // Only push on forward navigation, not when navigating back (popstate)
   useEffect(() => {
     if (page >= 1 && page <= 7 && !isNavigatingBackRef.current) {
-      const url = pageToUrl(page, { siteId, chartPageType });
+      const url = pageToUrl(page, { siteId, chartPageType, markerId: universalMarkerId });
       window.history.pushState({ appPage: page }, '', url || undefined);
       console.log('[NAV] pushState for page', page, 'url:', url, 'history.length:', window.history.length);
     } else {

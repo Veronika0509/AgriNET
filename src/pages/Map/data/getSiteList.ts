@@ -1,5 +1,6 @@
 import axios, { AxiosResponse } from "axios";
 import type { Site } from "../../../types";
+import { getUniversalSites, mergeUniversalSites } from "./getUniversalSites";
 
 interface ApiSuccessResponse {
   data: Site[];
@@ -15,6 +16,8 @@ interface ErrorResponse {
 }
 
 export const getSiteList = async (userId: string | number): Promise<ApiSuccessResponse | ErrorResponse> => {
+  // Started in parallel with the regular site list; never rejects.
+  const universalSitesPromise = getUniversalSites(userId);
   try {
     const response: AxiosResponse<Site[]> = await axios.get('https://app.agrinet.us/api/map/sites', {
       params: {
@@ -23,7 +26,10 @@ export const getSiteList = async (userId: string | number): Promise<ApiSuccessRe
       },
       timeout: 10000, // 10 second timeout
     });
-    return response;
+    // Universal markers come from their own call (older apps never see them) and are merged in here,
+    // so the map, layer checkboxes and Alarms page get them like any other marker.
+    const universalSites = await universalSitesPromise;
+    return { ...response, data: mergeUniversalSites(Array.isArray(response.data) ? response.data : [], universalSites) };
   } catch (error) {
     console.error('Error fetching site list:', error);
     

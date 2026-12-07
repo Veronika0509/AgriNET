@@ -33,6 +33,8 @@ const ROUTER_PATHS = ['/menu', '/login', '/info', '/budget']
 interface UrlState {
   siteId?: SiteId | string
   chartPageType?: ChartPageType
+  /** Universal chart: which TSGmarkers row (one unit can be several universal markers). */
+  markerId?: string | number
 }
 
 export function buildUrl(path: string, params?: Record<string, string>): string {
@@ -67,6 +69,7 @@ export function pageToUrl(page: number, state: UrlState): string {
   if (page === 2 && state.siteId) {
     params.siteId = String(state.siteId)
     if (state.chartPageType) params.type = state.chartPageType
+    if (state.chartPageType === 'universal' && state.markerId !== undefined) params.markerId = String(state.markerId)
   }
 
   if ((page === 3 || page === 4) && state.siteId) {

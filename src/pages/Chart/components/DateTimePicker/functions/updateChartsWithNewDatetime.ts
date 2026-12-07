@@ -25,7 +25,7 @@ export const updateChartsWithNewDatetime = async (
         updateMoistChartWithNewDates(startDate, endDate, setCurrentDates, setShowForecast, updateChart)
       }
     }
-  } else if (type === 'wxet' || type === 'temp' || type === 'fuel') {
+  } else if (type === 'wxet' || type === 'temp' || type === 'fuel' || type === 'universal') {
     if (selectedTab === 'years') {
       const endDate = new Date()
       endDate.setHours(0, 0, 0, 0)

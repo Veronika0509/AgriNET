@@ -9,6 +9,8 @@ interface UrlSyncState {
   siteId: SiteId
   chartPageType: ChartPageType
   userId: UserId
+  /** Universal chart only. */
+  markerId?: string | number
 }
 
 interface UrlSyncSetters {
@@ -27,7 +29,7 @@ interface UrlSyncResult {
 }
 
 export function useUrlSync(state: UrlSyncState, setters: UrlSyncSetters): UrlSyncResult {
-  const { page, siteId, chartPageType, userId } = state
+  const { page, siteId, chartPageType, userId, markerId } = state
   const skipNextSyncRef = useRef(false)
 
   // State → URL sync: update browser URL when page changes (pages 1-8 only)
@@ -40,11 +42,11 @@ export function useUrlSync(state: UrlSyncState, setters: UrlSyncSetters): UrlSyn
       return
     }
 
-    const url = pageToUrl(page, { siteId, chartPageType })
+    const url = pageToUrl(page, { siteId, chartPageType, markerId })
     if (url) {
       window.history.replaceState({ appPage: page }, '', url)
     }
-  }, [page, siteId, chartPageType])
+  }, [page, siteId, chartPageType, markerId])
 
   // URL → State restoration (called from init effect)
   const restoreFromUrl = async (): Promise<boolean> => {
@@ -88,6 +90,7 @@ export function useUrlSync(state: UrlSyncState, setters: UrlSyncSetters): UrlSyn
         deepLinkType,
         effectiveUserId,
         {
+          markerId: params.get('markerId') ?? undefined,
           setChartData: setters.setChartData,
           setAdditionalChartData: setters.setAdditionalChartData,
           setSiteId: setters.setSiteId,

@@ -22,6 +22,20 @@ import { getSiteList } from "../Map/data/getSiteList";
 import { onTempSensorClick } from "../Map/functions/types/temp/onTempSensorClick";
 import { onMoistSensorClick } from "../Map/functions/types/moist/onMoistSensorClick";
 import { onWxetSensorClick } from "../Map/functions/types/wxet/onWxetSensorClick";
+import { onUniversalSensorClick, type UniversalChartOpeners } from "../Map/functions/types/universal/onUniversalSensorClick";
+
+const UNIVERSAL_KEY_PREFIX = "universal:";
+/**
+ * Universal markers get one type per layer (pH, EC, TempRHX…): a setpoint means something
+ * different on each, so a bulk edit must stay within one layer.
+ */
+const universalType = (layer: string): AlarmType => ({
+  key: `${UNIVERSAL_KEY_PREFIX}${layer}`,
+  markerTypes: ["universal"],
+  label: layer,
+  shortLabel: layer,
+  universalLayer: layer,
+});
 
 interface SiteMarker {
   id?: string | number;
@@ -32,7 +46,7 @@ interface SiteMarker {
 
 interface SiteWithMarkers {
   name: string;
-  layers?: { markers?: SiteMarker[] }[];
+  layers?: { name: string; markers?: SiteMarker[] }[];
 }
 
 interface AlarmsPageProps {
@@ -41,7 +55,16 @@ interface AlarmsPageProps {
 }
 
 /** Unit types that have alarms. EXTL/graphic markers are links, valves have their own settings. */
-const ALARM_TYPES: { markerTypes: string[]; key: string; label: string; shortLabel: string }[] = [
+interface AlarmType {
+  markerTypes: string[];
+  key: string;
+  label: string;
+  shortLabel: string;
+  /** Universal layers only: the layer name (one tab per universal layer). */
+  universalLayer?: string;
+}
+
+const ALARM_TYPES: AlarmType[] = [
   { key: "temp", markerTypes: ["temp-rh-v2", "temp-rh"], label: "Temp RH", shortLabel: "Temp RH" },
   { key: "moist", markerTypes: ["moist-fuel"], label: "Soil Moisture", shortLabel: "Moisture" },
   { key: "wxet", markerTypes: ["wxet", "WXET"], label: "Weather Station", shortLabel: "Weather" },
@@ -106,14 +129,28 @@ const AlarmsPage: React.FC<AlarmsPageProps> = ({ setPage, siteList }) => {
     };
   }, [siteList, userId, setSiteList]);
 
+  /** Fixed types plus one per universal layer in the site list, universal layers sorted by name. */
+  const alarmTypes = useMemo(() => {
+    const universalLayers = new Set<string>();
+    (siteList ?? []).forEach((site) =>
+      (site.layers ?? []).forEach((layer) => {
+        if ((layer.markers ?? []).some((m) => m.markerType === "universal")) universalLayers.add(layer.name);
+      }),
+    );
+    return [...ALARM_TYPES, ...[...universalLayers].sort((a, b) => a.localeCompare(b)).map(universalType)];
+  }, [siteList]);
+
   const unitsByType = useMemo(() => {
     const result: Record<string, AlarmEditTarget[]> = {};
-    ALARM_TYPES.forEach(({ key }) => (result[key] = []));
+    alarmTypes.forEach(({ key }) => (result[key] = []));
+    // Alarms belong to the unit number, so a unit shown as several markers is listed once.
     const seen = new Set<string>();
     (siteList ?? []).forEach((site) => {
       (site.layers ?? []).forEach((layer) => {
         (layer.markers ?? []).forEach((marker) => {
-          const type = ALARM_TYPES.find((t) => t.markerTypes.includes(marker.markerType ?? ""));
+          const type = marker.markerType === "universal"
+            ? alarmTypes.find((t) => t.universalLayer === layer.name)
+            : alarmTypes.find((t) => !t.universalLayer && t.markerTypes.includes(marker.markerType ?? ""));
           if (!type || !marker.sensorId || seen.has(marker.sensorId)) return;
           seen.add(marker.sensorId);
           result[type.key].push({
@@ -129,9 +166,12 @@ const AlarmsPage: React.FC<AlarmsPageProps> = ({ setPage, siteList }) => {
       units.sort((a, b) => a.siteName.localeCompare(b.siteName) || a.name.localeCompare(b.name, undefined, { numeric: true })),
     );
     return result;
-  }, [siteList]);
+  }, [siteList, alarmTypes]);
 
-  const availableTypes = useMemo(() => ALARM_TYPES.filter(({ key }) => unitsByType[key].length > 0), [unitsByType]);
+  const availableTypes = useMemo(
+    () => alarmTypes.filter(({ key }) => unitsByType[key].length > 0),
+    [alarmTypes, unitsByType],
+  );
 
   const isAll = typeKey === ALL;
 
@@ -255,6 +295,19 @@ const AlarmsPage: React.FC<AlarmsPageProps> = ({ setPage, siteList }) => {
         await onMoistSensorClick(
           history, unit.sensorId, unit.mainId, unit.name, setChartData, goToChart, setSiteId, setSiteName,
           setAdditionalChartData, siteList, setChartPageType,
+        );
+      } else if (type?.startsWith(UNIVERSAL_KEY_PREFIX)) {
+        const openers: UniversalChartOpeners = {
+          setChartData: setChartData as unknown as UniversalChartOpeners["setChartData"],
+          setAdditionalChartData: setAdditionalChartData as unknown as UniversalChartOpeners["setAdditionalChartData"],
+          setSiteId: setSiteId as unknown as UniversalChartOpeners["setSiteId"],
+          setSiteName,
+          setChartPageType: setChartPageType as unknown as UniversalChartOpeners["setChartPageType"],
+          setPage: goToChart,
+        };
+        onUniversalSensorClick(
+          { sensorId: unit.sensorId, mainId: unit.mainId ?? "", name: unit.name, layerName: type.slice(UNIVERSAL_KEY_PREFIX.length) },
+          openers,
         );
       } else if (type === "wxet") {
         await onWxetSensorClick(

@@ -1,4 +1,3 @@
-import {isUniversalSensor} from "../config/universalMarker";
 
 
 interface SensorItem {
@@ -46,7 +45,7 @@ export const pushAllCoordinates = (
   const mainId = sensorItem.id
   const neededSensorItemsArray: Marker[] = []
   allSensorItems.map((sensItem: Marker) => {
-    if (isUniversalSensor(sensItem) || sensItem.markerType === 'moist-fuel' || sensItem.markerType === 'wxet' || sensItem.markerType === 'fuel' || sensItem.markerType === 'temp-rh-v2' || sensItem.markerType === 'soiltemp' || sensItem.markerType === 'temp-rh' || sensItem.markerType === 'valve' || sensItem.markerType === 'extl' || sensItem.markerType === 'graphic') {
+    if (sensItem.markerType === 'universal' || sensItem.markerType === 'moist-fuel' || sensItem.markerType === 'wxet' || sensItem.markerType === 'fuel' || sensItem.markerType === 'temp-rh-v2' || sensItem.markerType === 'soiltemp' || sensItem.markerType === 'temp-rh' || sensItem.markerType === 'valve' || sensItem.markerType === 'extl' || sensItem.markerType === 'graphic') {
       if (!neededSensorItemsArray.some((item: Marker) => item.id === sensItem.id)) {
         neededSensorItemsArray.push(sensItem);
       }

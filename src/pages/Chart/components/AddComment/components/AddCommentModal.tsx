@@ -15,7 +15,9 @@ import {postComment} from "../data/postComment";
 
 interface AddCommentModalProps {
   addCommentModal: Date
-  type: 'main' | 'soilTemp' | 'sum' | 'temp' | 'battery'
+  type: 'main' | 'soilTemp' | 'sum' | 'temp' | 'battery' | 'universal'
+  /** Chart code for the comment's chartId ("<code>-<sensorId>"); overrides the one picked from type. */
+  chartType?: string
   sensorId: string
   userId: string | number
   setAddCommentModal: (modal: boolean) => void
@@ -53,7 +55,9 @@ const AddCommentModal = (props: AddCommentModalProps) => {
   const onSubmit = () => {
     new Promise(async (resolve: (value?: unknown) => void) => {
       let chartType: string
-      if (props.type === 'main') {
+      if (props.chartType) {
+        chartType = props.chartType
+      } else if (props.type === 'main') {
         chartType = 'M'
       } else if (props.type === 'soilTemp') {
         chartType = 'MST'

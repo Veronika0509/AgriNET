@@ -1,13 +1,12 @@
 import { getUniversalMarkerData } from "../../../data/types/universal/getUniversalMarkerData";
 import {
   UNIVERSAL_DEFAULT_SIZE,
-  type UniversalDataPoint,
   type UniversalFreshness,
-  type UniversalMarkerParams,
   type UniversalMarkerResponse,
 } from "../../../config/universalMarker";
 
 interface SensorItem {
+  /** TSGmarkers row number = markerId. */
   id: string | number;
   sensorId: string;
   lat: number;
@@ -19,20 +18,57 @@ interface SensorItem {
 export interface UniversalChartDataItem {
   /** DOM id of the sparkline container (amCharts root). */
   id: string;
+  /** TSGmarkers row number; sent as markerId on every universal call. */
   mainId: string | number;
   sensorId: string;
+  /** Field name for the bottom title (from the site list, falls back to the server's). */
   name: string;
   layerName: string;
-  params: UniversalMarkerParams;
-  data: UniversalDataPoint[];
-  battery: number | null;
-  alarmEnabled: boolean;
-  freshness: UniversalFreshness;
-  /** Latest value with unit, e.g. "523ppm"; null when there is no data. */
-  chartValue: string | null;
+  userId: string | number;
+  marker: UniversalMarkerResponse;
 }
 
 export type UniversalChartDataTuple = [UniversalChartDataItem, google.maps.LatLngBounds];
+
+/** What the marker shows: the sparkline, the dead-unit skull, or the NO DATA box. */
+export type UniversalMarkerView = "chart" | "skull" | "nodata";
+
+export const getUniversalMarkerView = (marker: UniversalMarkerResponse): UniversalMarkerView => {
+  if (marker.freshness === "skull") return "skull";
+  const hasPoints = (marker.chart ?? []).some((p) => p.value !== null && p.value !== undefined);
+  if (marker.freshness === "nodata" || !hasPoints) return "nodata";
+  return "chart";
+};
+
+/** "27.4 %" — the latest value with its unit, like the Temp RH marker. */
+export const formatUniversalValue = (marker: UniversalMarkerResponse): string | null => {
+  if (marker.value === null || marker.value === undefined) return null;
+  const rounded = Math.round(marker.value * 10) / 10;
+  return marker.unit ? `${rounded} ${marker.unit}` : String(rounded);
+};
+
+export const normalizeUniversalMarker = (marker: UniversalMarkerResponse): UniversalMarkerResponse => ({
+  ...marker,
+  width: marker.width || UNIVERSAL_DEFAULT_SIZE.width,
+  height: marker.height || UNIVERSAL_DEFAULT_SIZE.height,
+  chart: Array.isArray(marker.chart) ? marker.chart : [],
+  freshness: (marker.freshness ?? "nodata") as UniversalFreshness,
+});
+
+export const buildUniversalItem = (
+  sensorItem: Pick<SensorItem, "id" | "sensorId" | "name">,
+  layer: string,
+  userId: string | number,
+  marker: UniversalMarkerResponse,
+): UniversalChartDataItem => ({
+  id: `universal_${sensorItem.id}`,
+  mainId: sensorItem.id,
+  sensorId: sensorItem.sensorId,
+  name: sensorItem.name || marker.name || sensorItem.sensorId,
+  layerName: layer || marker.layer,
+  userId,
+  marker: normalizeUniversalMarker(marker),
+});
 
 /**
  * Shared by all universal markers of one site click. The containers are set once,
@@ -46,24 +82,6 @@ export interface UniversalMarkerBatch {
   invalid: UniversalChartDataTuple[];
 }
 
-const getLastPoint = (data: UniversalDataPoint[]): UniversalDataPoint | undefined => {
-  for (let i = data.length - 1; i >= 0; i--) {
-    if (data[i].value !== null && data[i].value !== undefined) return data[i];
-  }
-  return undefined;
-};
-
-const getFreshness = (response: UniversalMarkerResponse, lastPoint: UniversalDataPoint | undefined): UniversalFreshness => {
-  if (response.freshness) return response.freshness;
-  if (!lastPoint) return "skull";
-  const ageHours = (Date.now() - new Date(lastPoint.DateTime).getTime()) / 3_600_000;
-  const { green, yellow, skull } = response.params.freshnessHours;
-  if (ageHours >= skull) return "skull";
-  if (ageHours <= green) return "green";
-  if (ageHours <= yellow) return "yellow";
-  return "red";
-};
-
 const settle = (
   batch: UniversalMarkerBatch,
   setUniversalChartDataContainer: (data: UniversalChartDataTuple[]) => void,
@@ -76,6 +94,35 @@ const settle = (
   }
 };
 
+/** Placeholder used when the first fetch fails: drawn as NO DATA and retried on the next refresh. */
+const emptyMarker = (sensorItem: SensorItem, layer: string): UniversalMarkerResponse => ({
+  sensorId: sensorItem.sensorId,
+  markerId: Number(sensorItem.id),
+  site: "",
+  name: sensorItem.name,
+  layer,
+  value: null,
+  unit: "",
+  time: null,
+  ageHours: null,
+  freshness: "nodata",
+  battery: null,
+  alarmEnabled: false,
+  showLatestValue: false,
+  height: Number(sensorItem.height) || UNIVERSAL_DEFAULT_SIZE.height,
+  width: Number(sensorItem.width) || UNIVERSAL_DEFAULT_SIZE.width,
+  upperBgColor: "#F8D7DA",
+  lowerBgColor: "#D4EDDA",
+  dividerValue: null,
+  lineColor: "#000000",
+  chartHours: 24,
+  greenHours: 1,
+  yellowHours: 3,
+  skullHours: 24,
+  autoUpdatePeriodSec: Number(sensorItem.autoUpdatePeriodSec) || 0,
+  chart: [],
+});
+
 export const createUniversalMarker = async (
   sensorItem: SensorItem,
   page: number,
@@ -87,41 +134,22 @@ export const createUniversalMarker = async (
 ): Promise<void> => {
   if (page !== 1) return;
 
-  let response: UniversalMarkerResponse;
+  let marker: UniversalMarkerResponse;
   try {
-    response = await getUniversalMarkerData(sensorItem.sensorId, userId);
+    marker = await getUniversalMarkerData(sensorItem.sensorId, sensorItem.id, userId);
   } catch (error) {
-    console.error("Failed to fetch universal marker data for sensorId:", sensorItem.sensorId, error);
-    settle(batch, setUniversalChartDataContainer, setInvalidUniversalChartDataContainer);
-    return;
+    console.error("Failed to fetch universal marker data:", sensorItem.sensorId, sensorItem.id, error);
+    marker = emptyMarker(sensorItem, layer);
   }
 
-  const data = response.data ?? [];
-  const lastPoint = getLastPoint(data);
-  const params: UniversalMarkerParams = {
-    ...response.params,
-    width: response.params.width || UNIVERSAL_DEFAULT_SIZE.width,
-    height: response.params.height || UNIVERSAL_DEFAULT_SIZE.height,
-  };
-  const item: UniversalChartDataItem = {
-    id: `universal_${sensorItem.id}`,
-    mainId: sensorItem.id,
-    sensorId: sensorItem.sensorId,
-    name: sensorItem.name,
-    layerName: layer || params.layerName,
-    params,
-    data,
-    battery: response.battery ?? null,
-    alarmEnabled: Boolean(response.alarmEnabled),
-    freshness: getFreshness(response, lastPoint),
-    chartValue: lastPoint ? `${Math.round((lastPoint.value as number) * 10) / 10}${params.unit}` : null,
-  };
+  const item = buildUniversalItem(sensorItem, layer, userId, marker);
   const bounds = new google.maps.LatLngBounds(
     new google.maps.LatLng(sensorItem.lat, sensorItem.lng),
     new google.maps.LatLng(sensorItem.lat + 0.0001, sensorItem.lng + 0.0001)
   );
 
-  const target = item.freshness === "skull" ? batch.invalid : batch.valid;
+  // "valid" overlays get a sparkline drawn by useChartOverlays; skull / NO DATA ones don't.
+  const target = getUniversalMarkerView(item.marker) === "chart" ? batch.valid : batch.invalid;
   if (!target.some(([existing]) => existing.mainId === item.mainId)) {
     target.push([item, bounds]);
   }

@@ -1,4 +1,7 @@
 import axios from "axios";
+import { installCooldownDebug } from "./cooldownDebug";
+
+installCooldownDebug();
 
 /**
  * Same /api/alarm endpoints the Chart page's Alarm tab uses
@@ -17,6 +20,8 @@ export interface UnitAlarm {
   lowFieldLabel: string | null;
   highField: string | null;
   highFieldLabel: string | null;
+  /** Minutes between repeat alarm texts while an alarm stays active. null → the alarm monitor uses 60. */
+  cooldownMins?: number | null;
 }
 
 export type SetpointSide = "low" | "high";
@@ -53,6 +58,31 @@ export const setSetpointEnabled = (sensorId: string, side: SetpointSide, enabled
 
 export const setSetpointField = (sensorId: string, side: SetpointSide, field: string) =>
   post(`${encodeURIComponent(sensorId)}/${side}-field/${encodeURIComponent(field)}`);
+
+export const COOLDOWN_MIN = 1;
+export const COOLDOWN_MAX = 1440;
+/** Used by the alarm monitor when a unit has no cooldown set. */
+export const COOLDOWN_DEFAULT = 60;
+export const COOLDOWN_PRESETS = [5, 10, 20, 30, 60, 120, 240];
+
+/** Error text for an invalid cooldown, or null when it can be sent. */
+export const cooldownError = (raw: string): string | null => {
+  const text = raw.trim();
+  if (!/^\d+$/.test(text)) return "Enter a whole number of minutes";
+  const minutes = Number(text);
+  if (minutes < COOLDOWN_MIN || minutes > COOLDOWN_MAX) return `Cooldown must be ${COOLDOWN_MIN} to ${COOLDOWN_MAX} minutes`;
+  return null;
+};
+
+export const setCooldown = (sensorId: string, minutes: number) =>
+  post(`${encodeURIComponent(sensorId)}/cooldown/${minutes}`);
+
+/** The server's plain-text message for a 400, e.g. "Cooldown must be 1 to 1440 minutes"; otherwise null. */
+export const badRequestMessage = (error: unknown): string | null => {
+  if (!axios.isAxiosError(error) || error.response?.status !== 400) return null;
+  const data = error.response.data;
+  return typeof data === "string" && data.trim() !== "" ? data.trim() : null;
+};
 
 /** Runs tasks with at most `limit` in flight, so a long unit list doesn't flood the server. */
 export const runLimited = async <T, R>(
