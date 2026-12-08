@@ -305,7 +305,12 @@ export const UniversalChartPage = (props: UniversalChartPageProps) => {
           </div>
         )}
         {error && !loading && <p className="ion-text-center ion-margin-top" style={{ color: textColor }}>{error}</p>}
-        <div id={UNIVERSAL_CHART_DIV_ID} className={s.chart} style={{ visibility: data ? "visible" : "hidden" }}></div>
+        <div
+          id={UNIVERSAL_CHART_DIV_ID}
+          className={s.chart}
+          // Full width also on small screens (the shared .chart style is 90% wide there).
+          style={{ visibility: data ? "visible" : "hidden", width: "100%" }}
+        ></div>
       </div>
     </IonContent>
   );

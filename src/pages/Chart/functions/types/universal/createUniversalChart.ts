@@ -101,22 +101,32 @@ export const createUniversalChart = (
     const label = universalLineLabel(line)
 
     // Own scale per line: D1/D3 on the left, D2/D4 on the right.
-    const renderer = am5xy.AxisRendererY.new(r, { opposite: index % 2 === 1 })
-    renderer.labels.template.setAll({ fill: color })
+    // On a phone the axes are compact (smaller labels, fewer of them, no rotated title: the
+    // colored labels and the legend say which line an axis belongs to), so the plot keeps its width.
+    const renderer = am5xy.AxisRendererY.new(r, {
+      opposite: index % 2 === 1,
+      ...(isMobile ? { minGridDistance: 40 } : {}),
+    })
+    renderer.labels.template.setAll({
+      fill: color,
+      ...(isMobile ? { fontSize: 11, paddingLeft: 2, paddingRight: 2 } : {}),
+    })
     renderer.grid.template.set("forceHidden", index !== 0)
     const yAxis = chart.yAxes.push(
       am5xy.ValueAxis.new(r, { renderer, extraMin: 0.05, extraMax: 0.05 }),
     )
-    const title = am5.Label.new(r, {
-      text: label,
-      rotation: -90,
-      y: am5.p50,
-      centerX: am5.p50,
-      fill: color,
-      fontWeight: "500",
-    })
-    if (index % 2 === 1) yAxis.children.push(title)
-    else yAxis.children.unshift(title)
+    if (!isMobile) {
+      const title = am5.Label.new(r, {
+        text: label,
+        rotation: -90,
+        y: am5.p50,
+        centerX: am5.p50,
+        fill: color,
+        fontWeight: "500",
+      })
+      if (index % 2 === 1) yAxis.children.push(title)
+      else yAxis.children.unshift(title)
+    }
 
     const tooltip = am5.Tooltip.new(r, {
       pointerOrientation: "horizontal",
@@ -124,7 +134,11 @@ export const createUniversalChart = (
       labelText: `{valueX.formatDate('yyyy-MM-dd HH:mm')}\n[bold]${label} - {valueY}`,
     })
     tooltip.get("background")?.setAll({ fill: color, fillOpacity: 0.9 })
-    tooltip.label.setAll({ fill: am5.color(0xffffff) })
+    tooltip.label.setAll({
+      fill: am5.color(0xffffff),
+      // Phone: smaller tooltips, so the ruler's three or four boxes don't cover the chart.
+      ...(isMobile ? { fontSize: 11, paddingTop: 3, paddingBottom: 3, paddingLeft: 5, paddingRight: 5 } : {}),
+    })
 
     const series = chart.series.push(
       am5xy.LineSeries.new(r, {
@@ -247,13 +261,19 @@ export const createUniversalChart = (
     am5.Legend.new(r, {
       centerX: am5.percent(50),
       x: am5.percent(50),
-      layout: isMobile
+      // Phone: up to three lines fit on one row; four go 2 × 2.
+      layout: isMobile && allSeries.length > 3
         ? am5.GridLayout.new(r, { maxColumns: 2, fixedWidthGrid: true })
         : r.horizontalLayout,
       marginTop: 15,
+      // Room under the legend for the amCharts logo (bottom-left corner), so they don't overlap.
+      marginBottom: isMobile ? 22 : 0,
     }),
   )
   applyLegendFont(legend)
+  // Phone: no value column next to each entry (it reserves width and pushes the legend off
+  // screen); the ruler's tooltips already show every line's value.
+  if (isMobile) legend.valueLabels.template.set("forceHidden", true)
   // Tapping an entry toggles its line (amCharts' default), which triggers the axis handling above.
   legend.data.setAll(allSeries.map((s) => s.series))
 
