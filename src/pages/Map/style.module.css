@@ -1428,6 +1428,14 @@
   --highlight-height: 0;
   --highlight-color-focused: transparent;
 }
+/* Universal marker: hover info box, same look as the other markers' but as wide as the marker */
+.overlay_universalInfo {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 68px;
+  margin-left: 0;
+}
+
 /* Universal marker: no readings in its chart period */
 .overlay_universalNoData {
   justify-content: center;

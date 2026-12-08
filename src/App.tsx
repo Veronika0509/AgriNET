@@ -50,7 +50,6 @@ import { createUserId } from "./types";
 import './App.css'
 import {BudgetEditorTab} from "./pages/BudgetLinesEditor/components/BudgetEditorTab";
 import { useUrlSync } from "./hooks/useUrlSync";
-import { useDevUnitOwnerCheck } from "./hooks/useDevUnitOwnerCheck";
 import { pageToUrl, parseCurrentUrl, isDeepLink, buildUrl } from "./utils/url";
 
 // Force Material ("md") mode on every platform so the iOS app renders the same
@@ -108,7 +107,6 @@ const AppContent: React.FC = () => {
     { setPage, setSiteId, setSiteName, setChartData, setAdditionalChartData, setChartPageType, setSiteList, setUserId }
   );
 
-  useDevUnitOwnerCheck(userId);
 
   const pageRef = React.useRef(page);
   pageRef.current = page;
@@ -173,9 +171,6 @@ const AppContent: React.FC = () => {
     if (page >= 1 && page <= 7 && !isNavigatingBackRef.current) {
       const url = pageToUrl(page, { siteId, chartPageType, markerId: universalMarkerId });
       window.history.pushState({ appPage: page }, '', url || undefined);
-      console.log('[NAV] pushState for page', page, 'url:', url, 'history.length:', window.history.length);
-    } else {
-      console.log('[NAV] SKIP pushState for page', page, 'isBack:', isNavigatingBackRef.current, 'history.length:', window.history.length);
     }
     isNavigatingBackRef.current = false;
   }, [page]);
@@ -202,11 +197,9 @@ const AppContent: React.FC = () => {
       const currentPage = pageRef.current;
       const now = Date.now();
       const timeSinceLast = now - lastPopstateNavRef.current;
-      console.log('[NAV] popstate fired, currentPage:', currentPage, 'URL:', window.location.pathname, 'timeSinceLast:', timeSinceLast, 'history.length:', window.history.length);
 
       // If user is not logged in, block ALL back navigation immediately (before debounce)
       if (Number(userId) === 0) {
-        console.log('[NAV] → blocked: not logged in');
         // pushState (not replaceState) adds a new /login entry on top of the stack,
         // so every back swipe is intercepted — user can never reach a /menu entry
         window.history.pushState(null, '', '/AgriNET/login');

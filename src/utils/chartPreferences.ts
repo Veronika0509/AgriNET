@@ -65,7 +65,6 @@ export function saveLayerPreferences(userId: string | number, siteName: string, 
     const key = `layerPreferences_${userIdValue}_${siteName}`;
     const value = JSON.stringify(checkedLayers);
     localStorage.setItem(key, value);
-    console.log('[Layer Preferences] Saved:', { key, userId: userIdValue, siteName, checkedLayers });
   } catch (error) {
     console.error('Failed to save layer preferences:', error);
   }
@@ -81,15 +80,12 @@ export function loadLayerPreferences(userId: string | number, siteName: string):
     const userIdValue = typeof userId === 'object' ? String(userId) : userId;
     const key = `layerPreferences_${userIdValue}_${siteName}`;
     const saved = localStorage.getItem(key);
-    console.log('[Layer Preferences] Loading:', { key, userId: userIdValue, siteName, saved });
     if (saved) {
       const parsed = JSON.parse(saved);
-      console.log('[Layer Preferences] Loaded:', parsed);
       return parsed;
     }
   } catch (error) {
     console.error('Failed to load layer preferences:', error);
   }
-  console.log('[Layer Preferences] No saved preferences found');
   return null;
 }

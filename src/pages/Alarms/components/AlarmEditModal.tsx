@@ -31,6 +31,7 @@ import {
   type SetpointSide,
   type UnitAlarm,
 } from "../data/alarmsApi";
+import { cooldownLog } from "../data/cooldownDebug";
 
 type Notify = (message: string, color?: "success" | "danger" | "warning") => void;
 type EnabledChoice = "keep" | "on" | "off";
@@ -75,6 +76,71 @@ const COOLDOWN_CUSTOM = "custom";
 /** How many selected units are listed before "+N more". */
 const PREVIEW_COUNT = 6;
 
+/** One change to send for a unit; each maps to one POST /api/alarm call. */
+type Change =
+  | { kind: "cooldown"; minutes: number }
+  | { kind: "field"; side: SetpointSide; field: string }
+  | { kind: "setpoint"; side: SetpointSide; value: number }
+  | { kind: "enabled"; side: SetpointSide; on: boolean };
+
+interface UnitResult {
+  /** What the server has for the unit after saving (always read back, also after an error). */
+  alarm: UnitAlarm;
+  /** A "turn on" was left out: no email/phone or no setpoint. */
+  skippedTurnOn: boolean;
+  /** Changes the read-back doesn't show, e.g. "High value". Empty = all saved. */
+  notSaved: string[];
+  /** A call failed (the read-back decides whether anything is actually missing). */
+  error: boolean;
+}
+
+/** How many times changes that didn't stick are sent again. */
+const RETRY_ROUNDS = 1;
+
+const sideName = (side: SetpointSide) => (side === "low" ? "Low" : "High");
+
+const changeLabel = (change: Change): string => {
+  switch (change.kind) {
+    case "cooldown":
+      return "Repeat";
+    case "field":
+      return `${sideName(change.side)} field`;
+    case "setpoint":
+      return `${sideName(change.side)} value`;
+    case "enabled":
+      return `${sideName(change.side)} ${change.on ? "on" : "off"}`;
+  }
+};
+
+const sendChange = (sensorId: string, change: Change) => {
+  switch (change.kind) {
+    case "cooldown":
+      return setCooldown(sensorId, change.minutes);
+    case "field":
+      return setSetpointField(sensorId, change.side, change.field);
+    case "setpoint":
+      return setSetpoint(sensorId, change.side, change.value);
+    case "enabled":
+      return setSetpointEnabled(sensorId, change.side, change.on);
+  }
+};
+
+/** Does the unit's saved alarm show this change? */
+const changeHolds = (alarm: UnitAlarm, change: Change): boolean => {
+  switch (change.kind) {
+    case "cooldown":
+      return alarm.cooldownMins === change.minutes;
+    case "field":
+      return alarm[`${change.side}Field`] === change.field;
+    case "setpoint": {
+      const saved = alarm[`${change.side}Setpoint`];
+      return saved !== null && Math.abs(Number(saved) - change.value) < 1e-6;
+    }
+    case "enabled":
+      return Boolean(alarm[`${change.side}Enabled`]) === change.on;
+  }
+};
+
 const emptyDraft: SideDraft = { value: "", field: "", enabled: "keep" };
 
 const draftFrom = (alarm: UnitAlarm | undefined, side: SetpointSide): SideDraft =>
@@ -95,6 +161,8 @@ export const AlarmEditModal = ({ targets, alarms, onClose, onUpdated, notify, on
   const [fieldLabels, setFieldLabels] = useState<Record<string, string> | null>(null);
   const [saving, setSaving] = useState(false);
   const [skipped, setSkipped] = useState<string[]>([]);
+  /** Units whose changes didn't all save, with what is missing, e.g. "Block 4 (High value)". */
+  const [notSaved, setNotSaved] = useState<string[]>([]);
   const [showAllTargets, setShowAllTargets] = useState(false);
   const [cooldownChoice, setCooldownChoice] = useState<string>(COOLDOWN_KEEP);
   const [cooldownCustom, setCooldownCustom] = useState("");
@@ -104,6 +172,7 @@ export const AlarmEditModal = ({ targets, alarms, onClose, onUpdated, notify, on
   useEffect(() => {
     if (!isOpen) return;
     setSkipped([]);
+    setNotSaved([]);
     setShowAllTargets(false);
     setCooldownChoice(COOLDOWN_KEEP);
     setCooldownCustom("");
@@ -138,35 +207,70 @@ export const AlarmEditModal = ({ targets, alarms, onClose, onUpdated, notify, on
     cooldownChoice === COOLDOWN_KEEP &&
     SIDES.every(({ side }) => drafts[side].value.trim() === "" && drafts[side].enabled === "keep");
 
-  /** Changes for one unit, compared with what it has now. Returns false if turning on had to be skipped. */
-  const applyToUnit = async (sensorId: string): Promise<boolean> => {
+  /** What to change on one unit, compared with what it has now. */
+  const planFor = (sensorId: string): { changes: Change[]; skippedTurnOn: boolean } => {
     const current = alarms[sensorId];
-    let complete = true;
+    const changes: Change[] = [];
+    let skippedTurnOn = false;
     const cooldown = bulkCooldown();
     if (cooldown !== null && Number(cooldown) !== current?.cooldownMins) {
-      await setCooldown(sensorId, Number(cooldown));
+      changes.push({ kind: "cooldown", minutes: Number(cooldown) });
     }
     for (const { side } of SIDES) {
       const draft = drafts[side];
       const before = draftFrom(current, side);
       if (single && draft.field && draft.field !== before.field) {
-        await setSetpointField(sensorId, side, draft.field);
+        changes.push({ kind: "field", side, field: draft.field });
       }
       // The server has no "clear setpoint" call, so an empty box leaves the value as is.
       if (draft.value.trim() !== "" && (!single || Number(draft.value) !== Number(before.value))) {
-        await setSetpoint(sensorId, side, Number(draft.value));
+        changes.push({ kind: "setpoint", side, value: Number(draft.value) });
       }
       if (draft.enabled === "keep" || draft.enabled === before.enabled) continue;
       const turnOn = draft.enabled === "on";
       const hasValue = draft.value.trim() !== "" || (current && current[`${side}Setpoint`] !== null);
       // Same rule as the Chart page: no alarm without somewhere to send it (and a value to watch).
       if (turnOn && current && (!hasContact(current) || !hasValue)) {
-        complete = false;
+        skippedTurnOn = true;
         continue;
       }
-      await setSetpointEnabled(sensorId, side, turnOn);
+      changes.push({ kind: "enabled", side, on: turnOn });
     }
-    return complete;
+    return { changes, skippedTurnOn };
+  };
+
+  /**
+   * Sends one unit's changes one by one, then reads the unit back and checks every change is really there.
+   *
+   * Each server setter loads the unit from a cache that can be up to 5 minutes old and saves the whole alarm row,
+   * so a later call can quietly undo an earlier one. Whatever didn't stick is sent again (up to RETRY_ROUNDS),
+   * and the table always gets what the server has, even after a failed call.
+   */
+  const applyToUnit = async (sensorId: string): Promise<UnitResult> => {
+    const { changes, skippedTurnOn } = planFor(sensorId);
+    let error = false;
+    let pending = changes;
+    let saved: UnitAlarm | undefined;
+
+    for (let round = 0; round <= RETRY_ROUNDS && pending.length > 0; round++) {
+      if (round > 0) {
+        cooldownLog(`${sensorId}: not saved after round ${round}, sending again: ${pending.map(changeLabel).join(", ")}`);
+      }
+      for (const change of pending) {
+        try {
+          await sendChange(sensorId, change);
+        } catch {
+          error = true;
+          break; // stop this unit; what did get saved is read back below
+        }
+      }
+      // GET /api/alarm is not cached: this is what the database really has now.
+      saved = await getUnitAlarm(sensorId);
+      pending = changes.filter((change) => !changeHolds(saved as UnitAlarm, change));
+      if (error) break;
+    }
+    if (!saved) saved = await getUnitAlarm(sensorId); // nothing to send
+    return { alarm: saved, skippedTurnOn, notSaved: pending.map(changeLabel), error };
   };
 
   const save = async () => {
@@ -189,29 +293,43 @@ export const AlarmEditModal = ({ targets, alarms, onClose, onUpdated, notify, on
     }
 
     setSaving(true);
+    setSkipped([]);
+    setNotSaved([]);
     const ids = targets.map((t) => t.sensorId);
-    const results = await runLimited(ids, 4, async (sensorId) => {
-      const complete = await applyToUnit(sensorId);
-      return { complete, alarm: await getUnitAlarm(sensorId) };
-    });
+    const results = await runLimited(ids, 4, applyToUnit);
 
     const updates: Record<string, UnitAlarm> = {};
     const failed: string[] = [];
     const notTurnedOn: string[] = [];
     results.forEach((result, index) => {
       const target = targets[index];
-      if (result.status === "fulfilled") {
-        updates[target.sensorId] = result.value.alarm;
-        if (!result.value.complete) notTurnedOn.push(target.name);
-      } else {
-        failed.push(target.name);
+      if (result.status === "rejected") {
+        // Even the read-back failed: we don't know what this unit has now.
+        failed.push(`${target.name} (no answer from the server, reload to see its settings)`);
+        return;
       }
+      const unit = result.value;
+      updates[target.sensorId] = unit.alarm;
+      if (unit.notSaved.length > 0) {
+        failed.push(`${target.name} (${unit.notSaved.join(", ")})`);
+      } else if (unit.error) {
+        // A call failed but everything asked for is on the server anyway.
+        cooldownLog(`${target.sensorId}: a call failed, but the read-back shows every change saved`);
+      }
+      if (unit.skippedTurnOn) notTurnedOn.push(target.name);
     });
+    // The table shows what the server has for every unit that answered, failed ones included.
     onUpdated(updates);
     setSaving(false);
 
     if (failed.length > 0) {
-      notify(`Could not save: ${failed.join(", ")}. Please try again.`, "danger");
+      // Keep the sheet open so the user sees what didn't save and can try again.
+      setNotSaved(failed);
+      setSkipped(notTurnedOn);
+      notify(
+        failed.length === targets.length ? "Could not save. Please try again." : `Not saved on ${failed.length} of ${targets.length} units`,
+        "danger",
+      );
       return;
     }
     if (notTurnedOn.length > 0) {
@@ -411,6 +529,16 @@ export const AlarmEditModal = ({ targets, alarms, onClose, onUpdated, notify, on
                   </button>
                 ))}
               </div>
+            </div>
+          )}
+          {notSaved.length > 0 && (
+            <div className={s.hint}>
+              <span>Not saved (the list shows what these units have now). Press {single ? "Save" : "Apply"} to try again:</span>
+              <ul className={s.hintList}>
+                {notSaved.map((line) => (
+                  <li key={line}>{line}</li>
+                ))}
+              </ul>
             </div>
           )}
           {skipped.length > 0 && (

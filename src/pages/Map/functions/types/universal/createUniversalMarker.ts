@@ -123,6 +123,23 @@ const emptyMarker = (sensorItem: SensorItem, layer: string): UniversalMarkerResp
   chart: [],
 });
 
+const sizeText = (width: unknown, height: unknown) =>
+  width === undefined && height === undefined ? "—" : `${width ?? "?"} × ${height ?? "?"}`;
+
+/** Logs the marker size the server sent (universal-sites and map/universal) and the size drawn. */
+const logUniversalSize = (
+  sensorItem: SensorItem,
+  item: UniversalChartDataItem,
+  marker: UniversalMarkerResponse | null,
+) => {
+  console.log(
+    `[Universal size] ${item.sensorId} (markerId ${item.mainId}, layer ${item.layerName}): ` +
+      `universal-sites ${sizeText(sensorItem.width, sensorItem.height)}, ` +
+      `map/universal ${marker ? sizeText(marker.width, marker.height) : "not loaded"} → ` +
+      `drawn ${item.marker.width} × ${item.marker.height}`,
+  );
+};
+
 export const createUniversalMarker = async (
   sensorItem: SensorItem,
   page: number,
@@ -135,14 +152,17 @@ export const createUniversalMarker = async (
   if (page !== 1) return;
 
   let marker: UniversalMarkerResponse;
+  let markerLoaded = true;
   try {
     marker = await getUniversalMarkerData(sensorItem.sensorId, sensorItem.id, userId);
   } catch (error) {
     console.error("Failed to fetch universal marker data:", sensorItem.sensorId, sensorItem.id, error);
     marker = emptyMarker(sensorItem, layer);
+    markerLoaded = false;
   }
 
   const item = buildUniversalItem(sensorItem, layer, userId, marker);
+  logUniversalSize(sensorItem, item, markerLoaded ? marker : null);
   const bounds = new google.maps.LatLngBounds(
     new google.maps.LatLng(sensorItem.lat, sensorItem.lng),
     new google.maps.LatLng(sensorItem.lat + 0.0001, sensorItem.lng + 0.0001)

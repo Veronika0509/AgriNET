@@ -519,39 +519,140 @@
 }
 
 /*  Export  */
-.export_select {
-  width: 150px;
+/*  Export Chart Data modal  */
+/* A centered dialog on tablets/desktop; full screen on phones (Ionic's default). */
+@media (min-width: 768px) {
+  .export_modal {
+    --width: 460px;
+    --height: 540px;
+    --border-radius: 14px;
+  }
 }
 
 .export_modalContent {
-  --background: var(--ion-background-color);
-}
-
-.export_modalHeader {
-  flex-shrink: 0;
+  --background: #f4f5f8;
 }
 
 .export_modalBody {
-  flex-grow: 1;
-  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 16px;
 }
 
-.export_item {
-  --padding-start: 0;
-  --inner-padding-end: 0;
+.export_section {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-.export_container {
+.export_sectionTitle {
+  margin: 0 4px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: #6b6f7a;
+}
+
+.export_card {
+  background: #fff;
+  border: 1px solid #e3e5ea;
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.export_divider {
+  height: 1px;
+  margin-left: 16px;
+  background: #e3e5ea;
+}
+
+.export_dateRow {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 10px;
-  width: 100%;
+  gap: 12px;
+  padding: 10px 12px 10px 16px;
 }
 
-.export_reportDuration {
-  padding-top: 0;
-  padding-bottom: 0;
+.export_dateLabel {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.export_dateTitle {
+  font-size: 16px;
+  font-weight: 500;
+  color: #1f2329;
+}
+
+.export_hint {
+  margin: 0 4px;
+  font-size: 12px;
+  color: #6b6f7a;
+}
+
+.export_dateLabel .export_hint {
+  margin: 2px 0 0 0;
+}
+
+.export_dateButton {
+  flex-shrink: 0;
+}
+
+.export_message {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 4px;
+  font-size: 14px;
+  color: #3b3f46;
+}
+
+.export_message ion-icon {
+  flex-shrink: 0;
+  font-size: 18px;
+  color: var(--ion-color-primary);
+}
+
+.export_messageError {
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: #fdecee;
+  color: #b3261e;
+}
+
+.export_messageError ion-icon {
+  color: #b3261e;
+}
+
+.export_segment {
+  --background: #e6e8ec;
+}
+
+.export_footer {
+  background: #fff;
+  border-top: 1px solid #e3e5ea;
+}
+
+.export_footerButtons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  padding: 12px 16px calc(12px + var(--ion-safe-area-bottom, 0px));
+}
+
+.export_footerButtons ion-button {
+  margin: 0;
+  height: 44px;
+}
+
+.export_spinner {
+  width: 18px;
+  height: 18px;
+  --color: currentColor;
 }
 
 /*  Mixed  */

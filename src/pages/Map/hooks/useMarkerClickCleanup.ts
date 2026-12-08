@@ -57,7 +57,6 @@ export const useMarkerClickCleanup = (props: UseMarkerClickCleanupProps) => {
     if (wasInSensorView && isNowInSiteView) {
       // Remove all overlays from the map using allOverlays which contains ALL overlay instances
       // (including hidden ones that are not in activeOverlays)
-      console.log('[Cleanup] Removing all overlays, count:', props.allOverlays.length);
       props.allOverlays.forEach((overlay: OverlayItem) => {
         if (overlay && overlay.setMap && typeof overlay.setMap === "function") {
           try {

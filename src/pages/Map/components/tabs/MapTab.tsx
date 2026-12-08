@@ -62,7 +62,6 @@ export const MapTab: React.FC<MapTabProps> = ({
                                                 setActiveOverlays,
                                                 amountOfSensors,
                                                 userId,
-                                                map,
                                                 onLayerStateChange,
                                               }) => {
   // State to control layer list visibility on mobile devices
@@ -177,7 +176,6 @@ export const MapTab: React.FC<MapTabProps> = ({
   // Handle layer toggle
   const handleToggleLayer = (checkbox: CustomEvent, layerName: string) => {
     const isChecked = checkbox.detail.checked
-    console.log('[MapTab] Layer toggled:', { layerName, isChecked, userId });
 
     setCheckedLayers((prev) => {
       const newState = {
@@ -187,7 +185,6 @@ export const MapTab: React.FC<MapTabProps> = ({
 
       // Get site name from isMarkerClicked (it contains the site name when a site is selected)
       const siteName = typeof isMarkerClicked === "string" ? isMarkerClicked : ""
-      console.log('[MapTab] Saving preferences:', { siteName, userId, newState });
       if (siteName && userId) {
         saveLayerPreferences(userId, siteName, newState)
       } else {
@@ -205,7 +202,6 @@ export const MapTab: React.FC<MapTabProps> = ({
         if (overlay && isMatchByChartDataLayerName) {
           if (isChecked) {
             // Show the overlay - ONLY use setMap, don't use show()
-            console.log('[MapTab] Showing overlay:', layerName, overlay?.chartData?.sensorId, 'map:', map);
 
             // Add to activeOverlays first
             if (activeOverlays && !activeOverlays.includes(overlay)) {
@@ -224,14 +220,12 @@ export const MapTab: React.FC<MapTabProps> = ({
             // Just call show() since overlay is already on the map
             requestAnimationFrame(() => {
               if (overlay.show && typeof overlay.show === "function") {
-                console.log('[MapTab] Calling show() to make overlay visible');
                 overlay.show()
               }
             })
           } else {
             // Hide the overlay - use hide() but DON'T use setMap(null)
             // This keeps the overlay attached to the map but makes it invisible
-            console.log('[MapTab] Hiding overlay:', layerName, overlay?.chartData?.sensorId);
 
             // Remove from activeOverlays first
             setActiveOverlays((prevActiveOverlays: OverlayItem[]) =>
@@ -246,7 +240,6 @@ export const MapTab: React.FC<MapTabProps> = ({
 
             // Only call hide() to make invisible, don't remove from map
             if (overlay.hide && typeof overlay.hide === "function") {
-              console.log('[MapTab] Calling hide() to make overlay invisible');
               overlay.hide()
             }
           }

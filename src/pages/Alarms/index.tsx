@@ -15,7 +15,7 @@ import {
 } from "@ionic/react";
 import { arrowBackOutline, closeCircle, closeOutline, refreshOutline, searchOutline } from "ionicons/icons";
 import s from "./style.module.css";
-import { getUnitAlarm, runLimited, type UnitAlarm } from "./data/alarmsApi";
+import { COOLDOWN_DEFAULT, getUnitAlarm, runLimited, type UnitAlarm } from "./data/alarmsApi";
 import { AlarmEditModal, type AlarmEditTarget } from "./components/AlarmEditModal";
 import { useAppContext } from "../../context/AppContext";
 import { getSiteList } from "../Map/data/getSiteList";
@@ -81,6 +81,21 @@ const SetpointCell = ({ alarm, side }: { alarm: UnitAlarm; side: "low" | "high" 
     <td className={s.cellSetpoint}>
       <span className={s.setpointValue}>{value === null ? "—" : value}</span>
       <span className={on ? s.stateOn : s.stateOff}>{on ? "On" : "Off"}</span>
+    </td>
+  );
+};
+
+/** Repeat alarm text ("snooze") minutes; null means the alarm monitor's default. */
+const RepeatCell = ({ alarm }: { alarm: UnitAlarm }) => {
+  const minutes = alarm.cooldownMins;
+  const isDefault = minutes === null || minutes === undefined;
+  return (
+    <td
+      className={s.cellRepeat}
+      title={`Repeat alarm text every ${isDefault ? `${COOLDOWN_DEFAULT} min (default)` : `${minutes} min`}`}
+    >
+      <span className={s.setpointValue}>{isDefault ? COOLDOWN_DEFAULT : minutes}</span>
+      <span className={s.repeatUnit}>{isDefault ? "default" : "min"}</span>
     </td>
   );
 };
@@ -443,6 +458,7 @@ const AlarmsPage: React.FC<AlarmsPageProps> = ({ setPage, siteList }) => {
                     <th>Unit</th>
                     <th className={s.cellSetpoint}>Low</th>
                     <th className={s.cellSetpoint}>High</th>
+                    <th className={s.cellRepeat} title="Repeat alarm text every … minutes">Repeat</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -461,7 +477,7 @@ const AlarmsPage: React.FC<AlarmsPageProps> = ({ setPage, siteList }) => {
                                 aria-label={`Select all ${group.type.label}`}
                               />
                             </td>
-                            <td colSpan={3}>
+                            <td colSpan={4}>
                               <span className={s.groupTitle}>{group.type.label}</span>
                               <span className={s.groupCount}>{group.units.length}</span>
                             </td>
@@ -493,9 +509,10 @@ const AlarmsPage: React.FC<AlarmsPageProps> = ({ setPage, siteList }) => {
                                 <>
                                   <SetpointCell alarm={alarm} side="low" />
                                   <SetpointCell alarm={alarm} side="high" />
+                                  <RepeatCell alarm={alarm} />
                                 </>
                               ) : (
-                                <td colSpan={2} className={s.cellStatus}>
+                                <td colSpan={3} className={s.cellStatus}>
                                   {alarm === "error" ? "Couldn't load" : <IonSpinner name="dots" className={s.smallSpinner} />}
                                 </td>
                               )}
@@ -507,7 +524,7 @@ const AlarmsPage: React.FC<AlarmsPageProps> = ({ setPage, siteList }) => {
                   })}
                   {visibleUnits.length === 0 && (
                     <tr>
-                      <td colSpan={4} className={s.empty}>
+                      <td colSpan={5} className={s.empty}>
                         No units match “{search}”.
                       </td>
                     </tr>

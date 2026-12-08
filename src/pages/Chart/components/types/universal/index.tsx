@@ -142,6 +142,13 @@ export const UniversalChartPage = (props: UniversalChartPageProps) => {
     }
   }, [addCommentItemShowed, loadComments]);
 
+  // The chart reads the Zoom toggle from the shared store when it is built, so the store must be
+  // updated before the draw effects below run (effects run in order). It is shared by all chart
+  // pages, so it is also reset here when this page opens with the toggle off.
+  useEffect(() => {
+    setGlobalZoomMode(zoomMode);
+  }, [zoomMode]);
+
   // Draw (and redraw on resize / zoom mode / comments).
   useEffect(() => {
     if (!data) return;
@@ -165,10 +172,6 @@ export const UniversalChartPage = (props: UniversalChartPageProps) => {
       },
     );
   }, [data, props.isMobile, zoomMode, comments, isCommentsShowed, addCommentItemShowed]); // eslint-disable-line
-
-  useEffect(() => {
-    setGlobalZoomMode(zoomMode);
-  }, [zoomMode]);
 
   // Battery chart, same period as the main chart.
   useEffect(() => {

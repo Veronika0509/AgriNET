@@ -9,11 +9,13 @@ import axios, { type AxiosResponse } from "axios";
  *   localStorage.removeItem("cooldownSkipCheck")     → back to normal
  */
 const ENABLED = import.meta.env.DEV;
+/** Console logging of every alarm call. Off to keep the console clean; set to true when testing the cooldown. */
+const LOG_ENABLED = false;
 const PREFIX = "%c[Cooldown]";
 const STYLE = "color:#fff;background:#2e7d32;padding:1px 4px;border-radius:3px";
 
 export const cooldownLog = (...args: unknown[]) => {
-  if (ENABLED) console.log(PREFIX, STYLE, ...args);
+  if (ENABLED && LOG_ENABLED) console.log(PREFIX, STYLE, ...args);
 };
 
 export const skipAppCheck = (): boolean =>
@@ -42,6 +44,7 @@ export const installCooldownDebug = () => {
   if (skipAppCheck()) {
     console.warn(PREFIX, STYLE, "App check is OFF (localStorage.cooldownSkipCheck = 1): invalid values go to the server");
   }
+  if (!LOG_ENABLED) return;
 
   axios.interceptors.request.use((config) => {
     if (isAlarmCall(config.url)) {

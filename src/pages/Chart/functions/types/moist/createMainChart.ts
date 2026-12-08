@@ -380,9 +380,6 @@ export const createMainChart = (props: CreateMainChartProps): void => {
               if (tooltipElement) {
                 const rect = tooltipElement.getBoundingClientRect()
                 tooltipHeight = rect.height
-                console.log(`Реальная высота тултипа через DOM: ${tooltipHeight.toFixed(1)}px`)
-              } else {
-                console.log(`Не удалось получить DOM элемент тултипа, используем ${tooltipHeight}px`)
               }
 
               // Скрываем тултип
@@ -394,23 +391,11 @@ export const createMainChart = (props: CreateMainChartProps): void => {
               // Сколько не хватает пикселей
               const missingPixels = Math.max(0, totalTooltipsHeight - fullChartHeight)
 
-              // Количество тултипов которые влезают
-              const tooltipsThatFit = Math.floor(fullChartHeight / tooltipHeight)
-
-              // Количество тултипов вне границ
-              const tooltipsOutOfBounds = Math.max(0, sensorCount - tooltipsThatFit)
-
-              console.log(`Полная высота контейнера чарта (с легендой): ${fullChartHeight.toFixed(0)}px`)
-              console.log(`Количество сенсоров: ${sensorCount}`)
-              console.log(`Высота одного тултипа: ${tooltipHeight.toFixed(1)}px`)
-              console.log(`Тултипов не влезает: ${tooltipsOutOfBounds}`)
-              console.log(`Пикселей не хватает: ${missingPixels.toFixed(0)}px`)
 
               // Увеличиваем высоту контейнера на недостающие пиксели
               if (missingPixels > 0) {
                 const newHeight = fullChartHeight + missingPixels
                 chartContainer.style.height = `${newHeight}px`
-                console.log(`Новая высота контейнера: ${newHeight}px`)
               }
             }, 150)
           }
@@ -1053,17 +1038,12 @@ export const createMainChart = (props: CreateMainChartProps): void => {
       const legendWidth = legend.width()
       const difference = chartWidth - legendWidth
 
-      console.log(`Ширина чарта: ${chartWidth}px`)
-      console.log(`Ширина легенды: ${legendWidth}px`)
-      console.log(`Разница (чарт - легенда): ${difference}px`)
-      console.log(`Легенда вмещается: ${difference >= 0 ? 'ДА' : 'НЕТ'}`)
 
       // Если легенда не вмещается - переносим половину на вторую строку
       if (difference < 0) {
         const itemsCount = props.additionalChartData.linesCount
         const maxColumns = Math.ceil(itemsCount / 2)
 
-        console.log(`Переносим легенду на 2 строки, maxColumns: ${maxColumns}`)
 
         legend.set("layout", am5.GridLayout.new(rootInstance, {
           maxColumns: maxColumns,
@@ -1076,14 +1056,9 @@ export const createMainChart = (props: CreateMainChartProps): void => {
           const legendWidth2 = legend.width()
           const difference2 = chartWidth2 - legendWidth2
 
-          console.log(`[После 2 строк] Ширина чарта: ${chartWidth2}px`)
-          console.log(`[После 2 строк] Ширина легенды: ${legendWidth2}px`)
-          console.log(`[После 2 строк] Разница: ${difference2}px`)
-          console.log(`[После 2 строк] Легенда вмещается: ${difference2 >= 0 ? 'ДА' : 'НЕТ'}`)
 
           // Если всё ещё не вмещается - делаем полностью вертикальной
           if (difference2 < 0) {
-            console.log(`Делаем легенду вертикальной`)
 
             legend.set("layout", rootInstance.verticalLayout)
             legend.set("centerX", am5.percent(0))

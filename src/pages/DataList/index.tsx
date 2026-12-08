@@ -23,6 +23,9 @@ import { TempTable } from '../Chart/components/TabularData/components/types/temp
 import { WxetTable } from '../Chart/components/TabularData/components/types/wxet/WxetTable';
 
 import {getSensorItems} from "../Map/data/getSensorItems";
+import { getUniversalChartData } from "../Chart/data/types/universal/getUniversalChartData";
+import { UniversalTable } from "../Chart/components/types/universal/UniversalTable";
+import type { UniversalChartResponse } from "../Map/config/universalMarker";
 import { onMoistSensorClick } from "../Map/functions/types/moist/onMoistSensorClick";
 
 interface DataListPageProps {
@@ -50,6 +53,24 @@ interface TabularDataItem {
 }
 
 const implementedMapTypes = new Set(['moist', 'soiltemp', 'wxet', 'fuel']);
+
+/** Universal layers go in the type dropdown as "universal:<layer>", one entry per layer. */
+const UNIVERSAL_PREFIX = 'universal:';
+/** Days of readings loaded per universal marker; the table shows only the newest rows. */
+const UNIVERSAL_DAYS = 7;
+
+interface UniversalMarkerRef {
+  sensorId: string;
+  /** TSGmarkers row number, sent as markerId. */
+  markerId: string | number;
+  layer: string;
+}
+
+interface UniversalDataItem {
+  markerId: string | number;
+  layer: string;
+  data: UniversalChartResponse;
+}
 
 const freshnessColors: Record<string, string> = {
   'undefined': '#8BF972FF',
@@ -105,6 +126,29 @@ const DataListPage: React.FC<DataListPageProps> = ({ setPage, siteList }) => {
   // Per-moist-sensor: does its Summed graph actually render? When it doesn't, the
   // table is shown plain, without the sensor card.
   const [sumChartVisible, setSumChartVisible] = useState<Record<string, boolean>>({});
+  // Universal markers: not in tabular-data-by-layers, loaded from api/chart/universal per marker.
+  const [universalData, setUniversalData] = useState<UniversalDataItem[]>([]);
+  const [universalLoading, setUniversalLoading] = useState(false);
+
+  // Universal markers of the user's sites (merged into siteList from api/map/universal-sites).
+  const universalMarkers = useMemo(() => {
+    const markers = new Map<string, UniversalMarkerRef>();
+    siteList.forEach((site: any) => {
+      (site.layers ?? []).forEach((layer: any) => {
+        (layer.markers ?? []).forEach((marker: any) => {
+          if (marker?.markerType === 'universal' && marker.sensorId && marker.id !== undefined) {
+            markers.set(String(marker.id), { sensorId: marker.sensorId, markerId: marker.id, layer: layer.name });
+          }
+        });
+      });
+    });
+    return Array.from(markers.values());
+  }, [siteList]);
+
+  const universalLayers = useMemo(
+    () => Array.from(new Set(universalMarkers.map((m) => m.layer))).sort(),
+    [universalMarkers]
+  );
 
   const sensorTypes = useMemo(() => {
     const typesMap = new Map<string, string>();
@@ -137,13 +181,46 @@ const DataListPage: React.FC<DataListPageProps> = ({ setPage, siteList }) => {
       'WXET': 'Weather Station',
       'wxet': 'Weather Station',
     };
+    if (type.startsWith(UNIVERSAL_PREFIX)) return type.slice(UNIVERSAL_PREFIX.length);
     return displayNames[type] || type;
   };
 
   // Always fetches every available type — the dropdown selection only controls
   // what's shown from the already-fetched data (see groupedData), it never
   // triggers its own request.
+  const fetchUniversalData = async () => {
+    if (universalMarkers.length === 0 || !userId) {
+      setUniversalData([]);
+      return;
+    }
+    setUniversalLoading(true);
+    const results = await Promise.allSettled(
+      universalMarkers.map(async (marker) => ({
+        markerId: marker.markerId,
+        layer: marker.layer,
+        data: await getUniversalChartData({
+          sensorId: marker.sensorId,
+          markerId: marker.markerId,
+          userId,
+          days: UNIVERSAL_DAYS,
+        }),
+      }))
+    );
+    const loaded: UniversalDataItem[] = [];
+    results.forEach((result, index) => {
+      if (result.status === 'fulfilled') {
+        loaded.push(result.value);
+      } else {
+        console.error('Error fetching universal data:', universalMarkers[index].sensorId, result.reason);
+      }
+    });
+    setUniversalData(loaded);
+    setUniversalLoading(false);
+  };
+
   const fetchData = async () => {
+    // Universal markers load on their own (some are slow), so the other tables don't wait for them.
+    void fetchUniversalData();
     if (sensorTypes.length === 0) {
       return;
     }
@@ -151,7 +228,6 @@ const DataListPage: React.FC<DataListPageProps> = ({ setPage, siteList }) => {
     const layers = sensorTypes.join(',');
     const requestUrl = 'https://app.agrinet.us/api/chart/tabular-data-by-layers';
     const requestParams = { layers, userId };
-    console.log('[DataList] request:', requestUrl, requestParams);
     setLoading(true);
 
     try {
@@ -170,12 +246,12 @@ const DataListPage: React.FC<DataListPageProps> = ({ setPage, siteList }) => {
   };
 
   useEffect(() => {
-    if (sensorTypes.length > 0 && userId && !initialLoadDone) {
+    if ((sensorTypes.length > 0 || universalLayers.length > 0) && userId && !initialLoadDone) {
       fetchData();
-      setSelectedTypes(sensorTypes);
+      setSelectedTypes([...sensorTypes, ...universalLayers.map((layer) => UNIVERSAL_PREFIX + layer)]);
       setInitialLoadDone(true);
     }
-  }, [sensorTypes, userId, initialLoadDone]);
+  }, [sensorTypes, universalLayers, userId, initialLoadDone]);
 
   useEffect(() => {
     if (!tabularData.length || !userId) return;
@@ -302,6 +378,18 @@ const DataListPage: React.FC<DataListPageProps> = ({ setPage, siteList }) => {
     return result;
   }, [tabularData, siteList, predictions, selectedTypes]);
 
+  // One group per universal layer (pH, EC, UniTest…), shown after the regular types.
+  const universalGroups = useMemo(() => {
+    const hasRows = (item: UniversalDataItem) => (item.data.lines?.[0]?.data?.length ?? 0) > 0;
+    return universalLayers
+      .map((layer) => ({
+        layer,
+        items: universalData.filter((item) => item.layer === layer && hasRows(item)),
+        selected: selectedTypes.includes(UNIVERSAL_PREFIX + layer),
+      }))
+      .filter((group) => group.items.length > 0);
+  }, [universalLayers, universalData, selectedTypes]);
+
   const renderDataTable = (item: TabularDataItem) => {
     if (!item.data || item.data.length === 0) return null;
 
@@ -408,7 +496,7 @@ const DataListPage: React.FC<DataListPageProps> = ({ setPage, siteList }) => {
               labelPlacement="start"
               style={{ flex: 1, minWidth: "200px" }}
             >
-              {sensorTypes.map((type) => (
+              {[...sensorTypes, ...universalLayers.map((layer) => UNIVERSAL_PREFIX + layer)].map((type) => (
                 <IonSelectOption key={type} value={type}>
                   {getDisplayName(type)}
                 </IonSelectOption>
@@ -427,7 +515,7 @@ const DataListPage: React.FC<DataListPageProps> = ({ setPage, siteList }) => {
               <div style={{ textAlign: "center", color: "#dc3545", padding: "32px" }}>
                 {error}
               </div>
-            ) : tabularData.length === 0 ? (
+            ) : tabularData.length === 0 && universalGroups.length === 0 && !universalLoading ? (
               <div style={{ textAlign: "center", color: "#666", padding: "32px" }}>
                 No data available
               </div>
@@ -449,6 +537,32 @@ const DataListPage: React.FC<DataListPageProps> = ({ setPage, siteList }) => {
                   {group.items.map(renderDataTable)}
                 </div>
               ))
+            )}
+            {!loading && !error && universalGroups.map(group => (
+              <div
+                key={UNIVERSAL_PREFIX + group.layer}
+                style={{ marginBottom: "24px", display: group.selected ? undefined : "none" }}
+              >
+                <h2 style={{
+                  fontSize: "18px",
+                  fontWeight: "600",
+                  color: "#333",
+                  margin: "16px 0 12px 0",
+                  textAlign: "center"
+                }}>
+                  {group.layer}
+                </h2>
+                {group.items.map(item => (
+                  <div key={String(item.markerId)} style={{ marginBottom: "16px" }}>
+                    <UniversalTable data={item.data} />
+                  </div>
+                ))}
+              </div>
+            ))}
+            {!loading && !error && universalLoading && (
+              <div style={{ textAlign: "center", padding: "16px" }}>
+                <IonSpinner name="crescent" />
+              </div>
             )}
           </div>
         </IonContent>

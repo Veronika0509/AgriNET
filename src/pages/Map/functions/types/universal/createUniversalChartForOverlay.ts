@@ -50,18 +50,34 @@ export const drawUniversalSparkline = (item: UniversalChartDataItem): am5.Root |
   xAxis.get("renderer").labels.template.set("forceHidden", true);
   xAxis.get("renderer").grid.template.set("forceHidden", true);
 
+  // The Y scale is the line's own min/max (plus 5% so the stroke never sits on the plot edge),
+  // set explicitly so the background ranges below have finite, known ends.
+  const values = marker.chart
+    .map((point) => point.value)
+    .filter((value): value is number => typeof value === "number" && Number.isFinite(value));
+  let lineMin = values.length ? Math.min(...values) : 0;
+  let lineMax = values.length ? Math.max(...values) : 1;
+  if (lineMin === lineMax) {
+    lineMin -= 1;
+    lineMax += 1;
+  }
+  const pad = (lineMax - lineMin) * 0.05;
+  const axisMin = lineMin - pad;
+  const axisMax = lineMax + pad;
+
   const yRenderer = am5xy.AxisRendererY.new(root, {});
   yRenderer.labels.template.set("forceHidden", true);
   yRenderer.grid.template.set("forceHidden", true);
   const yAxis = chart.yAxes.push(am5xy.ValueAxis.new(root, {
-    // Padding so the line stroke never sits exactly on the plot edge.
-    extraMin: 0.05,
-    extraMax: 0.05,
+    min: axisMin,
+    max: axisMax,
+    strictMinMax: true,
     renderer: yRenderer,
   }));
 
-  // Base fill = lowerBgColor; with a divider, an axis range paints everything above it upperBgColor.
-  // Axis ranges never stretch the axis, so the scale stays the line's own min/max.
+  // Base fill = lowerBgColor; with a divider, an axis range paints the part above it upperBgColor.
+  // A divider above the scale leaves everything lowerBgColor, one below it makes everything
+  // upperBgColor; the black line is drawn only when the divider is inside the line's range.
   chart.plotContainer.get("background")?.setAll({
     stroke: am5.color(0x000000),
     strokeOpacity: 1,
@@ -69,24 +85,30 @@ export const drawUniversalSparkline = (item: UniversalChartDataItem): am5.Root |
     fillOpacity: 1,
   });
 
-  if (marker.dividerValue !== null && marker.dividerValue !== undefined) {
-    const upperRange = yAxis.createAxisRange(yAxis.makeDataItem({
-      value: marker.dividerValue,
-      endValue: Number.MAX_SAFE_INTEGER,
-    }));
-    upperRange.get("axisFill")?.setAll({
-      fill: toColor(marker.upperBgColor, "#F8D7DA"),
-      fillOpacity: 1,
-      visible: true,
-    });
+  const divider = marker.dividerValue
+  if (divider !== null && divider !== undefined && Number.isFinite(divider)) {
+    if (divider < axisMax) {
+      const upperRange = yAxis.createAxisRange(yAxis.makeDataItem({
+        value: Math.max(divider, axisMin),
+        endValue: axisMax,
+      }));
+      upperRange.get("axisFill")?.setAll({
+        fill: toColor(marker.upperBgColor, "#F8D7DA"),
+        fillOpacity: 1,
+        visible: true,
+      });
+    }
 
-    const dividerRange = yAxis.createAxisRange(yAxis.makeDataItem({ value: marker.dividerValue }));
-    dividerRange.get("grid")?.setAll({
-      forceHidden: false,
-      stroke: am5.color(0x000000),
-      strokeOpacity: 1,
-      strokeWidth: 1,
-    });
+    if (divider >= lineMin && divider <= lineMax) {
+      const dividerRange = yAxis.createAxisRange(yAxis.makeDataItem({ value: divider }));
+      dividerRange.get("grid")?.setAll({
+        forceHidden: false,
+        visible: true,
+        stroke: am5.color(0x000000),
+        strokeOpacity: 1,
+        strokeWidth: 1,
+      });
+    }
   }
 
   const series = chart.series.push(am5xy.LineSeries.new(root, {

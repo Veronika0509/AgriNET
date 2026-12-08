@@ -3,8 +3,8 @@
 import {useEffect, useState} from "react"
 import s from "../style.module.css"
 import DateTimePicker from "./DateTimePicker"
-import {IonButton, IonIcon, IonInput, IonSelect, IonSelectOption, IonToggle} from "@ionic/react"
-import {alarmOutline} from "ionicons/icons"
+import {IonButton, IonInput, IonSelect, IonSelectOption, IonToggle} from "@ionic/react"
+import {AlarmButton} from "./Alarm/AlarmButton"
 import { debugLog } from "../../../utils/debugConfig"
 
 interface TopSectionProps {
@@ -140,10 +140,7 @@ const TopSection = (props: TopSectionProps) => {
                 </IonButton>
               </div>
             </div>
-            <IonButton fill="outline" className={s.topSection_addAlarm} onClick={() => props.setAlarm?.(true)}>
-              <IonIcon slot="start" icon={alarmOutline}></IonIcon>
-              Add Alarm
-            </IonButton>
+            <AlarmButton className={s.topSection_addAlarm} onClick={() => props.setAlarm?.(true)} />
           </div>
         )}
 
@@ -193,10 +190,7 @@ const TopSection = (props: TopSectionProps) => {
                 </div>
               </div>
             )}
-            <IonButton fill="outline" className={s.topSection_addAlarm} onClick={() => props.setAlarm?.(true)}>
-              <IonIcon slot="start" icon={alarmOutline}></IonIcon>
-              Add Alarm
-            </IonButton>
+            <AlarmButton className={s.topSection_addAlarm} onClick={() => props.setAlarm?.(true)} />
           </div>
         )}
 
@@ -230,14 +224,10 @@ const TopSection = (props: TopSectionProps) => {
                     Comments
                   </IonToggle>
                 )}
-                <IonButton
-                  fill="outline"
+                <AlarmButton
                   className={`${s.topSection_addAlarm} ${(props.type === 'temp' || props.type === 'wxet') && s.topSection_tempAddAlarmButton} ${props.type === 'wxet' && s.topSection_wxetAddAlarmButton}`}
                   onClick={() => props.setAlarm?.(true)}
-                >
-                  <IonIcon slot="start" icon={alarmOutline}></IonIcon>
-                  Add Alarm
-                </IonButton>
+                />
               </div>
             </div>
           </div>

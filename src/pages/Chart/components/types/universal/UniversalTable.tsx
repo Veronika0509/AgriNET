@@ -23,6 +23,9 @@ export const universalRows = (data: UniversalChartResponse): UniversalTableRow[]
     .reverse();
 };
 
+/** The table shows only the newest readings. */
+const TABLE_ROW_LIMIT = 2;
+
 const formatValue = (value: number | null) => (value === null || value === undefined ? "—" : String(Math.round(value * 100) / 100));
 
 interface UniversalTableProps {
@@ -32,7 +35,7 @@ interface UniversalTableProps {
 /** "Tabular Data" for a universal chart: the readings of the period shown, one column per line. */
 export const UniversalTable: React.FC<UniversalTableProps> = ({ data }) => {
   const lines = data.lines ?? [];
-  const rows = universalRows(data);
+  const rows = universalRows(data).slice(0, TABLE_ROW_LIMIT);
   return (
     <div style={{ overflowX: "auto", maxHeight: 400, overflowY: "auto", margin: "12px 0" }}>
       <table className={s.mainTabularDataTable} style={{ tableLayout: "auto", whiteSpace: "nowrap", background: "#fff" }}>

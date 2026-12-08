@@ -4,9 +4,10 @@ import Header from "./components/Header";
 import {MoistChartPage} from "./components/types/moist";
 import {WxetChartPage} from "./components/types/wxet";
 import {handleResize} from "./functions/handleResize";
-import React, {useEffect, useState, useCallback} from "react";
+import React, {useEffect, useState, useCallback, useMemo} from "react";
 import {TempChartPage} from "./components/types/temp";
 import {Alarm} from "./components/Alarm";
+import {AlarmSummaryContext, type AlarmSummary} from "./components/Alarm/AlarmButton";
 import {alarmDataProcessing} from "./functions/alarmDataProcessing";
 import {ValveChartPage} from "./components/types/valve";
 import {FuelChartPage} from "./components/types/wxet/components/fuel";
@@ -308,7 +309,18 @@ const Chart = (props: ChartProps) => {
     }
   };
 
+  const alarmSummary = useMemo<AlarmSummary>(() => ({
+    loaded: alarmData !== undefined,
+    low: alarmLowSetpoint,
+    high: alarmHighSetpoint,
+    lowEnabled: isAlarmLowSetpointEnabled,
+    highEnabled: isAlarmHighSetpointEnabled,
+    lowLabel: alarmLowSelectedSensor,
+    highLabel: alarmHighSelectedSensor,
+  }), [alarmData, alarmLowSetpoint, alarmHighSetpoint, isAlarmLowSetpointEnabled, isAlarmHighSetpointEnabled, alarmLowSelectedSensor, alarmHighSelectedSensor])
+
   return (
+    <AlarmSummaryContext.Provider value={alarmSummary}>
     <IonPage className={s.page}>
       <Header
         type='chartPage'
@@ -361,6 +373,7 @@ const Chart = (props: ChartProps) => {
         ></Alarm>
       </IonModal>
     </IonPage>
+    </AlarmSummaryContext.Provider>
   );
 }
 

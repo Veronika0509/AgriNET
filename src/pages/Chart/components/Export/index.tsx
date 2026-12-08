@@ -5,15 +5,15 @@ import {
   IonFooter,
   IonHeader,
   IonIcon,
-  IonItem,
+  IonLabel,
   IonModal,
-  IonSelect,
-  IonSelectOption,
-  IonText,
+  IonSegment,
+  IonSegmentButton,
+  IonSpinner,
   IonTitle,
   IonToolbar
 } from "@ionic/react";
-import {download} from "ionicons/icons";
+import {alertCircleOutline, calendarOutline, closeOutline, download} from "ionicons/icons";
 import React, {useEffect, useRef, useState} from "react";
 import {ExportDateTime} from "./components/ExportDateTime";
 import s from '../../style.module.css'
@@ -122,55 +122,86 @@ export const Export: React.FC<ExportProps> = ({chartCode, sensorId, userId, star
     window.open(url, '_blank', 'location=no,width=500,height=400');
   }
 
+  const days = `${reportDuration} ${reportDuration === 1 ? 'day' : 'days'}`
+  const dismiss = () => modalRefs[chartCode]?.current?.dismiss()
+
   return (
     <div>
       <IonButton fill='solid' id={chartCode}>
         <IonIcon icon={download} slot="start"/>
         Export
       </IonButton>
-      <IonModal trigger={chartCode} ref={modalRefs[chartCode]} onWillPresent={onModalWillPresent}>
+      <IonModal trigger={chartCode} ref={modalRefs[chartCode]} onWillPresent={onModalWillPresent}
+                className={s.export_modal}>
+        <IonHeader>
+          <IonToolbar>
+            <IonTitle>Export Chart Data</IonTitle>
+            <IonButtons slot='end'>
+              <IonButton onClick={dismiss} aria-label="Close">
+                <IonIcon slot="icon-only" icon={closeOutline}/>
+              </IonButton>
+            </IonButtons>
+          </IonToolbar>
+        </IonHeader>
         <IonContent className={s.export_modalContent}>
-          <div className={s.mixed_modalWrapper}>
-            <div className={s.export_modalHeader}>
-              <IonHeader>
-                <IonToolbar>
-                  <IonTitle>Export Chart Data</IonTitle>
-                </IonToolbar>
-              </IonHeader>
-            </div>
-            <div className={s.export_modalBody}>
-              <IonItem className={s.export_item}>
+          <div className={s.export_modalBody}>
+            <section className={s.export_section}>
+              <h3 className={s.export_sectionTitle}>Date range</h3>
+              <div className={s.export_card}>
                 <ExportDateTime type={'from'} idPrefix={chartCode} timeZoneLabel={timeZoneLabel} value={fromDate} setValue={(v) => { if (v !== null) { setFromDate(v); setIsDateEditedInModal(true) } }}/>
+                <div className={s.export_divider}/>
                 <ExportDateTime type={'to'} idPrefix={chartCode} timeZoneLabel={timeZoneLabel} value={toDate} setValue={(v) => { if (v !== null) { setToDate(v); setIsDateEditedInModal(true) } }}/>
-              </IonItem>
-              <div className={s.export_container}>
-                <IonText color='light'>Format</IonText>
-                <IonSelect aria-label="Format" value={format} onIonChange={(e) => setFormat(e.detail.value)}
-                           className={s.export_select}>
-                  <IonSelectOption value="Comma-separated">Comma-separated</IonSelectOption>
-                  <IonSelectOption value="Tab-separated">Tab-separated</IonSelectOption>
-                </IonSelect>
               </div>
-              <div className={`${s.export_container} ${s.export_reportDuration}`}>
-                <IonText>Report Duration: {reportDuration} days</IonText>
+              {validationResult ? (
+                <div className={`${s.export_message} ${s.export_messageError}`}>
+                  <IonIcon icon={alertCircleOutline}/>
+                  <span>{validationResult}</span>
+                </div>
+              ) : (
+                <div className={s.export_message}>
+                  <IonIcon icon={calendarOutline}/>
+                  <span>Report duration: <strong>{days}</strong></span>
+                </div>
+              )}
+            </section>
+
+            <section className={s.export_section}>
+              <h3 className={s.export_sectionTitle}>File format</h3>
+              <IonSegment value={format} onIonChange={(e) => e.detail.value && setFormat(String(e.detail.value))}
+                          className={s.export_segment}>
+                <IonSegmentButton value="Comma-separated">
+                  <IonLabel>CSV</IonLabel>
+                </IonSegmentButton>
+                <IonSegmentButton value="Tab-separated">
+                  <IonLabel>Tab-separated</IonLabel>
+                </IonSegmentButton>
+              </IonSegment>
+              <p className={s.export_hint}>
+                {format === 'Comma-separated'
+                  ? 'Values separated by commas. Opens in Excel, Numbers or Google Sheets.'
+                  : 'Values separated by tabs. Pastes straight into a spreadsheet.'}
+              </p>
+            </section>
+
+            {downloadError && (
+              <div className={`${s.export_message} ${s.export_messageError}`}>
+                <IonIcon icon={alertCircleOutline}/>
+                <span>{downloadError}</span>
               </div>
-              <div className={s.export_container}>
-                {validationResult && <IonText color='danger'>Validation Error: {validationResult}</IonText>}
-                {downloadError && <IonText color='danger'>{downloadError}</IonText>}
-              </div>
-            </div>
-            <div className={s.mixed_modalFooter}>
-              <IonFooter className={s.mixed_footer}>
-                <IonToolbar className={s.mixed_bottomButtons}>
-                  <IonButtons slot='end'>
-                    <IonButton onClick={() => modalRefs[chartCode].current?.dismiss()}>Cancel</IonButton>
-                    <IonButton onClick={onDownloadClick} disabled={!!validationResult || isDownloading}>Download</IonButton>
-                  </IonButtons>
-                </IonToolbar>
-              </IonFooter>
-            </div>
+            )}
           </div>
         </IonContent>
+        <IonFooter className={s.export_footer}>
+          <div className={s.export_footerButtons}>
+            <IonButton fill='outline' onClick={dismiss}>Cancel</IonButton>
+            <IonButton onClick={onDownloadClick} disabled={!!validationResult || isDownloading}>
+              {isDownloading
+                ? <IonSpinner name="crescent" slot="start" className={s.export_spinner}/>
+                : <IonIcon icon={download} slot="start"/>}
+              {isDownloading ? 'Preparing…' : 'Download'}
+            </IonButton>
+          </div>
+        </IonFooter>
       </IonModal>
     </div>
   )

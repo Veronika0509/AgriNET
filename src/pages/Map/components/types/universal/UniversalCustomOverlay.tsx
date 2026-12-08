@@ -109,7 +109,7 @@ export const initializeUniversalCustomOverlay = (isGoogleApiLoaded: boolean) => 
         const { name, sensorId, marker } = this.chartData
         const battery = formatBattery(marker.battery)
         return (
-          <div className={s.overlay_info}>
+          <div className={`${s.overlay_info} ${s.overlay_universalInfo}`}>
             {name.length > 7 ? <p className={s.chartName}>{name}</p> : null}
             {battery && <p className={s.chartName}>Battery: {battery}</p>}
             <p className={s.chartName}>{String(sensorId)}</p>

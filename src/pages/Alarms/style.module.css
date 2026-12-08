@@ -258,6 +258,20 @@
   text-align: center !important;
 }
 
+/* Repeat alarm text ("snooze") column */
+.cellRepeat {
+  width: 64px;
+  text-align: center !important;
+  border-left: 1px solid #eee;
+}
+
+.repeatUnit {
+  display: inline-block;
+  font-size: 11px;
+  font-weight: 600;
+  color: #777;
+}
+
 .setpointValue {
   display: block;
   font-size: 15px;
@@ -606,10 +620,22 @@
   }
 
   .cellSetpoint {
-    width: 58px;
+    width: 54px;
+  }
+
+  .cellRepeat {
+    width: 54px;
   }
 
   .formLabel {
     width: 80px;
   }
+}
+
+/* Units that didn't save, one per line */
+.hintList {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.45;
 }
