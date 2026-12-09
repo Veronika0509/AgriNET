@@ -1,6 +1,17 @@
 import React, { useState, useEffect, useRef, useCallback } from "react"
-import { useIonAlert, IonModal, IonHeader, IonToolbar, IonTitle, IonButtons, IonButton, IonContent } from "@ionic/react"
-import { getSiteList } from "../../pages/Map/data/getSiteList"
+import {
+  useIonAlert,
+  IonModal,
+  IonHeader,
+  IonToolbar,
+  IonTitle,
+  IonButtons,
+  IonButton,
+  IonContent,
+  IonTextarea,
+} from "@ionic/react"
+import { Capacitor } from "@capacitor/core"
+import { CapacitorBarcodeScanner, CapacitorBarcodeScannerTypeHint } from "@capacitor/barcode-scanner"
 import type { Site, UserId } from "../../types"
 import { createSiteId } from "../../types"
 
@@ -8,8 +19,15 @@ import { createSiteId } from "../../types"
 import AddUnitTab from "./components/AddUnitTab"
 import { useAddUnitForm } from "./hooks/useAddUnitForm"
 import QRCodeScanner from "../../components/QRCodeScanner"
-import { handleJSONQRData, handleKeyValueQRData } from "./handlers/qrScannerHandlers"
-import type { QRScanHandlers } from "./handlers/qrScannerHandlers"
+import { parseQrText, resolveQrLayer } from "./utils/parseQrText"
+import type { QrBudgetLines } from "./utils/parseQrText"
+import { getBestGpsFix, GpsError } from "./utils/gpsFix"
+import type { GpsState } from "./types"
+
+/** Map zoom on the GPS position after a scan until the imagery's max zoom is known (old app: 20). */
+const GPS_ZOOM = 20
+/** Latitude/Longitude taken from the map cross-hair are rounded to 7 decimals. */
+const fromMap = (value: number) => value.toFixed(7)
 
 interface AddUnitContainerProps {
   userId: UserId
@@ -119,9 +137,24 @@ const AddUnitContainer: React.FC<AddUnitContainerProps> = (props) => {
   const [scannedSensorId, setScannedSensorId] = useState("")
   const [qrTimezone, setQrTimezone] = useState("")
   const [qrCustomFields, setQrCustomFields] = useState<{ [key: string]: any }>({})
-  const [qrBudgetLines, setQrBudgetLines] = useState<{ [key: string]: any }>({})
+  const [qrBudgetLines, setQrBudgetLines] = useState<QrBudgetLines>({})
   const [qrRawMetric, setQrRawMetric] = useState(0)
   const [qrDisplayMetric, setQrDisplayMetric] = useState(0)
+  const [qrSensorCount, setQrSensorCount] = useState<number | undefined>(undefined)
+  const [qrInstallDate, setQrInstallDate] = useState<string | undefined>(undefined)
+  const [qrDatasource, setQrDatasource] = useState<number | undefined>(undefined)
+  // Browser only: QR text pasted by hand (the old app's "Manual QR scanning" box)
+  const [manualQrText, setManualQrText] = useState("")
+
+  // Position of the unit: the map cross-hair, or (after a scan) the phone's GPS fix, which then
+  // stays put while the map moves. The ref is read by the map listener.
+  const [gps, setGps] = useState<GpsState>({ status: "off" })
+  const positionLockedRef = useRef(false)
+  const gpsRequestRef = useRef(0)
+
+  // Station photo, data:image/jpeg;base64,...
+  const [pictureBase64, setPictureBase64] = useState<string | null>(null)
+  const [isSaving, setIsSaving] = useState(false)
 
   // New layer config state
   const [newLayerConfigData, setNewLayerConfigData] = useState<
@@ -183,6 +216,9 @@ const AddUnitContainer: React.FC<AddUnitContainerProps> = (props) => {
       return
     }
 
+    // After a scan the unit stays at the GPS position, whatever site is chosen.
+    if (positionLockedRef.current) return
+
     if (selectedSite && siteList && siteList.length > 0) {
       const site = siteList.find((s) => s.name === selectedSite)
       if (site && site.lat !== 0 && site.lng !== 0) {
@@ -241,11 +277,13 @@ const AddUnitContainer: React.FC<AddUnitContainerProps> = (props) => {
 
 
         // Add listener for map movement to update coordinates
+        // Not after a scan: then Latitude/Longitude hold the GPS position (see "Use map position").
         map.addListener("center_changed", () => {
+          if (positionLockedRef.current) return
           const center = map.getCenter()
           if (center) {
-            setUnitLatitude(center.lat().toString())
-            setUnitLongitude(center.lng().toString())
+            setUnitLatitude(fromMap(center.lat()))
+            setUnitLongitude(fromMap(center.lng()))
           }
         })
 
@@ -279,6 +317,7 @@ const AddUnitContainer: React.FC<AddUnitContainerProps> = (props) => {
 
   // Update map zoom when sites are loaded and a site is selected
   useEffect(() => {
+    if (positionLockedRef.current) return
     if (activeTab === "add" && addUnitMap && siteList.length > 0) {
       const site = siteList.find((s) => s.name === selectedSite || s.name === selectedSiteForAddUnit)
       if (site && site.lat && site.lng) {
@@ -511,94 +550,174 @@ const AddUnitContainer: React.FC<AddUnitContainerProps> = (props) => {
   const showPurchaseRequestAlert = useCallback(() => {
     presentAlert({
       header: "Request Hardware",
-      message:
-        "Check this box if you need to request new hardware for this unit. Our team will review your request and contact you.",
+      message: "This selection will place an order for equipment. Your dealer will contact you shortly. Thanks.",
       buttons: ["OK"],
     })
   }, [presentAlert])
 
-  // QR Scanner success handler
-  const handleQRScanSuccess = (decodedText: string) => {
-    setIsQRScanned(true)
-    setShowQRScanner(false)
-
-    // Try to parse as JSON first
+  /**
+   * After a scan: the phone's most accurate GPS fix becomes the unit's position (guide,
+   * requirement 2). Until it arrives, and after it, moving the map doesn't change Latitude and
+   * Longitude. No fix → back to the map cross-hair.
+   */
+  const lockToGps = async () => {
+    const request = ++gpsRequestRef.current
+    positionLockedRef.current = true
+    setGps({ status: "locating" })
     try {
-      const data = JSON.parse(decodedText)
-
-      const qrHandlers: QRScanHandlers = {
-        setSensorPrefix,
-        setSensorId,
-        setUnitName,
-        setUnitLatitude,
-        setUnitLongitude,
-        setSelectedSite,
-        setSelectedSiteForAddUnit,
-        setSelectedSiteGroup,
-        setSelectedLayer,
-        setMoistLevel,
-        setScannedSensorId,
-        setQrTimezone,
-        setQrCustomFields,
-        setQrBudgetLines,
-        setQrRawMetric,
-        setQrDisplayMetric,
-        setSiteGroups,
-        handleCreateNewSite: async (siteName: string) => {
-          try {
-            const newSiteList = await getSiteList(userId)
-            if (newSiteList && "data" in newSiteList) {
-              setSiteList(newSiteList.data)
-            }
-            setSelectedSite(siteName)
-            setSelectedSiteForAddUnit(siteName)
-            return newSiteList && "data" in newSiteList ? newSiteList.data.find(s => s.name === siteName) || null : null
-          } catch (error) {
-            console.error("Error creating site:", error)
-            return null
-          }
-        },
+      const fix = await getBestGpsFix((bestAccuracy) => {
+        if (request === gpsRequestRef.current) setGps({ status: "locating", bestAccuracy })
+      })
+      if (request !== gpsRequestRef.current) return
+      setUnitLatitude(String(fix.lat))
+      setUnitLongitude(String(fix.lng))
+      setFormErrors((prev) => ({ ...prev, latitude: false, longitude: false }))
+      if (addUnitMap) {
+        const map = addUnitMap
+        map.setCenter({ lat: fix.lat, lng: fix.lng })
+        map.setZoom(GPS_ZOOM)
+        // The closest zoom the satellite imagery has here (often 21–22; less in remote fields).
+        try {
+          new google.maps.MaxZoomService().getMaxZoomAtLatLng({ lat: fix.lat, lng: fix.lng }, (result) => {
+            if (request !== gpsRequestRef.current) return
+            if (result.status === google.maps.MaxZoomStatus.OK && result.zoom > 0) map.setZoom(result.zoom)
+          })
+        } catch (error) {
+          console.warn("Add Unit: no max zoom", error)
+        }
       }
-
-      handleJSONQRData(data, siteList, qrHandlers)
-    } catch (e) {
-      // If not JSON, try key-value pairs
-      const qrHandlers: QRScanHandlers = {
-        setSensorPrefix,
-        setSensorId,
-        setUnitName,
-        setUnitLatitude,
-        setUnitLongitude,
-        setSelectedSite,
-        setSelectedSiteForAddUnit,
-        setSelectedSiteGroup,
-        setSelectedLayer,
-        setMoistLevel,
-        setScannedSensorId,
-        setQrTimezone,
-        setQrCustomFields,
-        setQrBudgetLines,
-        setQrRawMetric,
-        setQrDisplayMetric,
-        setSiteGroups,
-        handleCreateNewSite: async (siteName: string) => {
-          try {
-            const newSiteList = await getSiteList(userId)
-            if (newSiteList && "data" in newSiteList) {
-              setSiteList(newSiteList.data)
-            }
-            setSelectedSite(siteName)
-            setSelectedSiteForAddUnit(siteName)
-            return newSiteList && "data" in newSiteList ? newSiteList.data.find(s => s.name === siteName) || null : null
-          } catch (error) {
-            console.error("Error creating site:", error)
-            return null
-          }
-        },
-      }
-
-      handleKeyValueQRData(decodedText, siteList, qrHandlers)
+      setGps({ status: "locked", accuracy: fix.accuracy, cachedAgeSec: fix.cachedAgeSec })
+    } catch (error) {
+      if (request !== gpsRequestRef.current) return
+      console.warn("Add Unit: no GPS position", error)
+      useMapPosition()
+      setGps({ status: "failed", reason: error instanceof GpsError ? error.reason : "timeout" })
     }
+  }
+
+  /** Latitude/Longitude follow the map cross-hair again. */
+  const useMapPosition = () => {
+    gpsRequestRef.current++
+    positionLockedRef.current = false
+    setGps({ status: "off" })
+    const center = addUnitMap?.getCenter()
+    if (center) {
+      setUnitLatitude(fromMap(center.lat()))
+      setUnitLongitude(fromMap(center.lng()))
+    }
+  }
+
+  /** Clears what the form hook doesn't: the last scan's extras, the GPS lock and the photo. */
+  const resetScanState = () => {
+    setQrSensorCount(undefined)
+    setQrInstallDate(undefined)
+    setQrDatasource(undefined)
+    setPictureBase64(null)
+    useMapPosition()
+  }
+
+  /** Fills the form from a label's QR text (guide, "Scanning a QR code"). */
+  const applyQrText = (text: string) => {
+    // The guide's only scan error: no text. Any other text is used as the old app did: whatever
+    // fields it has fill the form, the rest stays as it is (e.g. no sensor ID → type it in).
+    if (!text || !text.trim()) {
+      presentAlert({ header: "Scanning error", message: "Scanning error", buttons: ["OK"] })
+      return
+    }
+    const qr = parseQrText(text)
+
+    // 1. Sensor ID (when the label has one), remembered as scanned (no "already exists" question).
+    if (qr.sensorId) {
+      setIsQRScanned(true)
+      setScannedSensorId(qr.sensorId)
+      setSensorPrefix("")
+      setSensorId(qr.sensorId)
+      setFormErrors((prev) => ({ ...prev, sensor: false }))
+    }
+
+    // 2. Name, Site Group, Sensor Count (if above 0).
+    if (qr.sensorName) {
+      setUnitName(qr.sensorName)
+      setFormErrors((prev) => ({ ...prev, unitName: false }))
+    }
+    if (qr.siteGroup) {
+      const group = qr.siteGroup
+      setSelectedSiteGroup(group)
+      setFormErrors((prev) => ({ ...prev, siteGroup: false }))
+      setSiteGroups((prev) => (prev.some((g) => g.name === group) ? prev : [...prev, { id: prev.length + 1, name: group }]))
+    }
+    if (qr.sensorCount !== undefined && qr.sensorCount > 0) {
+      setMoistLevel(qr.sensorCount)
+      // Moist takes 1 to 12: a bigger count on the label shows red now and stops the save.
+      setMoistLevelError(qr.sensorCount > 12 && !!qr.layer?.startsWith("Moist"))
+    }
+
+    // 3. Site: the user's site of that name, or a new one (created by saving the unit).
+    if (qr.siteName) {
+      const wanted = qr.siteName
+      const existing = siteList.find((site) => site.name.toLowerCase() === wanted.toLowerCase())
+      if (existing) {
+        setSelectedSite(existing.name)
+        setSelectedSiteForAddUnit(existing.name)
+      } else {
+        const center = addUnitMap?.getCenter()
+        justCreatedSiteRef.current = true
+        setSiteList([
+          ...siteList,
+          { id: createSiteId(`temp-${Date.now()}`), name: wanted, lat: center?.lat() ?? 0, lng: center?.lng() ?? 0 },
+        ])
+        setSelectedSite(wanted)
+        setSelectedSiteForAddUnit(wanted)
+      }
+    }
+
+    // 4. Layer: Moist… → Moist, else the loaded layer of that name, else added as typed.
+    if (qr.layer) {
+      const layer = resolveQrLayer(qr.layer, layers.map((l) => l.name))
+      if (!layers.some((l) => l.name === layer)) {
+        setLayers((prev) => [...prev, { id: `qr-${layer}`, name: layer, value: layer }])
+      }
+      setSelectedLayer(layer)
+      setFormErrors((prev) => ({ ...prev, layer: false }))
+    }
+
+    // 5. The rest goes with the save.
+    setQrCustomFields(qr.customFields)
+    setQrBudgetLines(qr.budgetLines)
+    setQrRawMetric(qr.rawMetric ?? 0)
+    setQrDisplayMetric(qr.displayMetric ?? 0)
+    setQrTimezone(qr.timezone ?? "")
+    setQrSensorCount(qr.sensorCount)
+    setQrInstallDate(qr.installDate)
+    setQrDatasource(qr.datasource)
+
+    // 6. The unit is where the user is standing.
+    void lockToGps()
+  }
+
+  /** "Scan QR Code": the native scanner on a phone, the camera / paste box in a browser. */
+  const startQrScan = async () => {
+    if (!Capacitor.isNativePlatform()) {
+      setManualQrText("")
+      setShowQRScanner(true)
+      return
+    }
+    try {
+      const result = await CapacitorBarcodeScanner.scanBarcode({
+        hint: CapacitorBarcodeScannerTypeHint.QR_CODE,
+        scanInstructions: "Point the camera at the QR code on the station label",
+      })
+      applyQrText(result?.ScanResult ?? "")
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      if (/cancel/i.test(message)) return
+      presentAlert({ header: "Scanning error", message, buttons: ["OK"] })
+    }
+  }
+
+  const handleQRScanSuccess = (decodedText: string) => {
+    setShowQRScanner(false)
+    applyQrText(decodedText)
   }
 
   return (
@@ -707,6 +826,20 @@ const AddUnitContainer: React.FC<AddUnitContainerProps> = (props) => {
       setActiveTab={setActiveTab}
       setNavigationHistory={setNavigationHistory}
 
+      // Scan, GPS, photo, saving
+      startQrScan={startQrScan}
+      gps={gps}
+      onUseMapPosition={useMapPosition}
+      onRetryGps={() => void lockToGps()}
+      qrSensorCount={qrSensorCount}
+      qrInstallDate={qrInstallDate}
+      qrDatasource={qrDatasource}
+      pictureBase64={pictureBase64}
+      setPictureBase64={setPictureBase64}
+      isSaving={isSaving}
+      setIsSaving={setIsSaving}
+      onFormReset={resetScanState}
+
       // Handlers
       showCreateNewSiteAlert={showCreateNewSiteAlert}
       showCreateNewLayerAlert={showCreateNewLayerAlert}
@@ -725,12 +858,35 @@ const AddUnitContainer: React.FC<AddUnitContainerProps> = (props) => {
             </IonButtons>
           </IonToolbar>
         </IonHeader>
-        <IonContent>
+        <IonContent className="ion-padding">
+          {/* Browser only (a phone uses the native scanner): the camera, or paste the QR text. */}
           <QRCodeScanner
             onScanSuccess={handleQRScanSuccess}
             onScanCancel={() => setShowQRScanner(false)}
             autoStart={true}
           />
+          <div style={{ marginTop: 24 }}>
+            <div style={{ fontWeight: 600, marginBottom: 6 }}>Manual QR scanning</div>
+            <div style={{ fontSize: 13, color: "#666", marginBottom: 8 }}>
+              Paste the text of a QR code, e.g. sensor_id=ANM00000, layer=Moist, sensor_count=3
+            </div>
+            <IonTextarea
+              value={manualQrText}
+              autoGrow
+              rows={3}
+              placeholder="sensor_id=..., layer=..., site_group=..."
+              style={{ border: "1px solid #ccc", borderRadius: 6, "--padding-start": "8px", "--padding-end": "8px" }}
+              onIonInput={(e) => setManualQrText(e.detail.value ?? "")}
+            />
+            <IonButton
+              expand="block"
+              style={{ marginTop: 12 }}
+              disabled={!manualQrText.trim()}
+              onClick={() => handleQRScanSuccess(manualQrText)}
+            >
+              Use this QR text
+            </IonButton>
+          </div>
         </IonContent>
       </IonModal>
     </>

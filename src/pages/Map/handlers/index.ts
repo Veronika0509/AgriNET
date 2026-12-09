@@ -31,7 +31,3 @@ export type { SensorModalHandlers, TimezoneModalHandlers, PurchaseAlertOptions }
 // Unit handlers
 export { createUnit, clearFormFields, reloadAndLogChanges, validateAndCreateUnit } from "../../../features/AddUnit/handlers/unitHandlers"
 export type { UnitData, CreateUnitOptions } from "../../../features/AddUnit/handlers/unitHandlers"
-
-// QR Scanner handlers
-export { handleJSONQRData, handleKeyValueQRData } from "./qrScannerHandlers"
-export type { QRData, QRScanHandlers } from "./qrScannerHandlers"

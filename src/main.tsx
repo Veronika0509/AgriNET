@@ -2,6 +2,7 @@ import React from 'react';
 import {createRoot} from 'react-dom/client';
 import axios from 'axios';
 import App from './App';
+import { installAlarmUserHeader } from './utils/alarmUserHeader';
 import { BrowserRouter } from "react-router-dom";
 
 // Identify this client's API version to the server on every request.
@@ -11,6 +12,9 @@ import { BrowserRouter } from "react-router-dom";
 // List even though they show on the map. Sending a modern version keeps the server
 // on its current code path. Keep in sync with the native app version.
 axios.defaults.headers.common['Version'] = '42.2.1';
+
+// Alarm calls carry the signed-in user (the server will start requiring it).
+installAlarmUserHeader();
 
 const Router = BrowserRouter as unknown as React.ComponentType<{ basename: string; children: React.ReactNode }>;
 

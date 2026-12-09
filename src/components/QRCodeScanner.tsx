@@ -1,5 +1,6 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { isPlatform, IonButton } from '@ionic/react';
+import { IonButton } from '@ionic/react';
+import { Capacitor } from '@capacitor/core';
 import { CapacitorBarcodeScanner, CapacitorBarcodeScannerTypeHint } from '@capacitor/barcode-scanner';
 import { Html5Qrcode } from 'html5-qrcode';
 import './QRCodeScanner.css';
@@ -23,7 +24,8 @@ const QRCodeScanner: React.FC<QRCodeScannerProps> = ({
   const html5QrCodeRef = useRef<Html5Qrcode | null>(null);
   const scannerContainerId = 'html5-qrcode-scanner';
 
-  const isMobile = isPlatform('ios') || isPlatform('android');
+  // The native scanner only in the phone app; a browser (also on a phone) uses the camera inline.
+  const isMobile = Capacitor.isNativePlatform();
 
   // Cleanup on unmount
   useEffect(() => {

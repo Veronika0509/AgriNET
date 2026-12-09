@@ -70,7 +70,8 @@ export const useAddUnitForm = (props: UseAddUnitFormProps) => {
   // Fetch user site groups when navigating to Add Unit page
   useEffect(() => {
     if (props.activeTab === 'add') {
-      axios.get<string[]>('https://app.agrinet.us/api/add-unit/user-site-groups')
+      // Without the user id the server answers with an empty list.
+      axios.get<string[]>('https://app.agrinet.us/api/add-unit/user-site-groups', { params: { userId: props.userId } })
         .then((response) => {
           // Axios automatically parses JSON, data is in response.data
           const data = response.data;
@@ -81,11 +82,15 @@ export const useAddUnitForm = (props: UseAddUnitFormProps) => {
               name: group,
             }));
 
-            setSiteGroups(formattedGroups);
+            // Keep a group a scanned label added before the list arrived.
+            setSiteGroups((prev) => [
+              ...formattedGroups,
+              ...prev.filter((g) => !formattedGroups.some((f) => f.name === g.name)),
+            ]);
 
-            // Automatically select the first site group
-            if (formattedGroups.length > 0) {
-              setSelectedSiteGroup(formattedGroups[0].name);
+            // Only one site group: it is picked automatically (more: the user chooses).
+            if (formattedGroups.length === 1) {
+              setSelectedSiteGroup((prev) => prev || formattedGroups[0].name);
             }
           } else {
             setSiteGroups([]);
@@ -96,7 +101,7 @@ export const useAddUnitForm = (props: UseAddUnitFormProps) => {
           setSiteGroups([]);
         });
     }
-  }, [props.activeTab]);
+  }, [props.activeTab, props.userId]);
 
   // Sensor ID validation function
   const validateSensorId = (fullSensorId: string): { isValid: boolean; message?: string } => {

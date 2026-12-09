@@ -27,12 +27,8 @@ export {
   type CreateUnitOptions,
 } from './handlers/unitHandlers'
 
-export {
-  handleJSONQRData,
-  handleKeyValueQRData,
-  type QRData,
-  type QRScanHandlers,
-} from './handlers/qrScannerHandlers'
+export { parseQrText, resolveQrLayer, type ParsedQr } from './utils/parseQrText'
+export { getBestGpsFix, type GpsFix } from './utils/gpsFix'
 
 // Export utilities
 export {
@@ -49,4 +45,5 @@ export type {
   FormErrors,
   NewLayerConfigData,
   HTMLIonInputElement,
+  GpsState,
 } from './types'

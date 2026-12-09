@@ -13,10 +13,14 @@ import {
   IonToolbar,
   IonTitle,
   IonContent,
+  IonSpinner,
   useIonAlert,
 } from "@ionic/react"
-import { add, cameraOutline, informationCircle } from "ionicons/icons"
+import { add, cameraOutline, closeCircle, informationCircle, locateOutline, qrCodeOutline } from "ionicons/icons"
+import { Capacitor } from "@capacitor/core"
 import s from "../../../pages/Map/style.module.css"
+import { photoFileToJpegDataUrl } from "../utils/stationPhoto"
+import { GPS_MAX_WAIT_MS } from "../utils/gpsFix"
 import SensorModal from "../../../pages/Map/components/modals/SensorModal"
 
 // Type imports
@@ -27,6 +31,23 @@ import { validateAndCreateUnit } from "../handlers/unitHandlers"
 import type { CreateUnitOptions } from "../handlers/unitHandlers"
 
 export { type AddUnitTabProps }
+
+/** Phone app (not a browser): native scanner, station photo, no Sensor ID prefix list. */
+const isNativeApp = Capacitor.isNativePlatform()
+
+/** Why there is no GPS position, and what to do. The map cross-hair is used meanwhile. */
+const GPS_FAILURE_TEXT = {
+  denied: isNativeApp
+    ? "Location access is off for AgriNET. Allow it in Settings → AgriNET → Location. Using the map cross-hair."
+    : "Location is blocked for this site in the browser. Using the map cross-hair.",
+  off: "Location Services are off on this device. Using the map cross-hair.",
+  timeout: "No GPS signal within 15 s. Using the map cross-hair.",
+  unsupported: "This browser can't give a location. Using the map cross-hair.",
+} as const
+
+/** "45 s", "3 min", "2 h" */
+const formatAge = (seconds: number) =>
+  seconds < 60 ? `${seconds} s` : seconds < 3600 ? `${Math.round(seconds / 60)} min` : `${Math.round(seconds / 3600)} h`
 
 const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
   // State for tracking the type of sensor count error
@@ -124,7 +145,24 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
     newLayerColumn,
     setNewLayerColumn,
     handleFinishNewLayer,
+    startQrScan,
+    gps,
+    onUseMapPosition,
+    onRetryGps,
+    qrSensorCount,
+    qrInstallDate,
+    qrDatasource,
+    pictureBase64,
+    setPictureBase64,
+    isSaving,
+    setIsSaving,
+    onFormReset,
   } = props
+
+  const userRole = localStorage.getItem("userRole")
+  const photoInputRef = React.useRef<HTMLInputElement>(null)
+  // After a scan the unit stays at the GPS position (choosing a site doesn't move it).
+  const positionLocked = gps.status === "locating" || gps.status === "locked"
 
 
   const [presentAlert] = useIonAlert()
@@ -160,7 +198,49 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
             backgroundColor: "white",
           }}
         />
-        {/* Crosshair overlay - always centered */}
+        {/* While the GPS fix is being taken: the map dims and says so. */}
+        {gps.status === "locating" && (
+          <div
+            style={{
+              position: "absolute",
+              inset: 0,
+              zIndex: 1001,
+              display: "flex",
+              flexDirection: "column",
+              alignItems: "center",
+              justifyContent: "center",
+              gap: "10px",
+              background: "rgba(0, 0, 0, 0.35)",
+              padding: "0 24px",
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                alignItems: "center",
+                gap: "10px",
+                padding: "18px 22px",
+                borderRadius: "12px",
+                background: "rgba(0, 0, 0, 0.75)",
+                color: "#fff",
+                textAlign: "center",
+                maxWidth: "300px",
+              }}
+            >
+              <IonSpinner name="crescent" style={{ width: "40px", height: "40px", color: "#fff" }} />
+              <div style={{ fontSize: "16px", fontWeight: 600 }}>Getting your precise GPS position…</div>
+              <div style={{ fontSize: "13px", opacity: 0.9 }}>
+                {gps.bestAccuracy !== undefined
+                  ? `Accuracy so far ±${Math.round(gps.bestAccuracy)} m (target ±5 m)`
+                  : "Waiting for satellites. Stay next to the sensor."}
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Crosshair overlay - always centered (hidden behind the GPS loader) */}
+        {gps.status !== "locating" && (
         <svg
           style={{
             position: "absolute",
@@ -182,6 +262,7 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
             strokeWidth="3"
           />
         </svg>
+        )}
       </div>
 
       {/* Form section taking the other half */}
@@ -214,6 +295,78 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
               paddingBottom: "100px",
             }}
           >
+            {/* Scan QR Code: full width, directly under the map (iPhone and Android). */}
+            <IonButton expand="block" style={{ margin: "0 0 8px" }} onClick={startQrScan}>
+              <IonIcon icon={qrCodeOutline} slot="start" />
+              Scan QR Code
+            </IonButton>
+
+            {gps.status !== "off" && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  gap: "8px",
+                  padding: "6px 10px",
+                  marginBottom: "8px",
+                  borderRadius: "6px",
+                  fontSize: "14px",
+                  // red: no position; amber: only the last known position; green: a fresh fix
+                  background:
+                    gps.status === "failed" ? "#fdecea" : gps.status === "locked" && gps.cachedAgeSec !== undefined ? "#fff4e5" : "#e8f5ee",
+                  color:
+                    gps.status === "failed" ? "#b3261e" : gps.status === "locked" && gps.cachedAgeSec !== undefined ? "#8a4b00" : "#1b5e3b",
+                  position: "relative",
+                  overflow: "hidden",
+                }}
+              >
+                {/* Fills over the longest wait (15 s); the fix usually comes sooner. */}
+                {gps.status === "locating" && (
+                  <>
+                    <style>{`@keyframes addUnitGpsWait { from { width: 0% } to { width: 100% } }`}</style>
+                    <div
+                      style={{
+                        position: "absolute",
+                        left: 0,
+                        bottom: 0,
+                        height: "3px",
+                        background: "#04a65b",
+                        animation: `addUnitGpsWait ${GPS_MAX_WAIT_MS}ms linear forwards`,
+                      }}
+                    />
+                  </>
+                )}
+                <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                  {gps.status === "locating" ? (
+                    <IonSpinner name="crescent" style={{ width: "16px", height: "16px", color: "#1b5e3b" }} />
+                  ) : (
+                    <IonIcon icon={locateOutline} />
+                  )}
+                  {gps.status === "locating" &&
+                    (gps.bestAccuracy !== undefined
+                      ? `Getting GPS position... ±${Math.round(gps.bestAccuracy)} m`
+                      : "Getting GPS position...")}
+                  {gps.status === "locked" &&
+                    (gps.cachedAgeSec === undefined
+                      ? `GPS ±${Math.max(1, Math.round(gps.accuracy))} m`
+                      : // No fresh fix came: the device's last known position, so the user can check it.
+                        `No fresh GPS fix. Last known position ±${Math.max(1, Math.round(gps.accuracy))} m, ${formatAge(gps.cachedAgeSec)} old. Check the map.`)}
+                  {gps.status === "failed" && GPS_FAILURE_TEXT[gps.reason]}
+                </span>
+                {gps.status === "failed" && (
+                  <IonButton size="small" fill="clear" style={{ margin: 0, height: "28px" }} onClick={onRetryGps}>
+                    Try GPS again
+                  </IonButton>
+                )}
+                {positionLocked && (
+                  <IonButton size="small" fill="clear" style={{ margin: 0, height: "28px" }} onClick={onUseMapPosition}>
+                    Use map position
+                  </IonButton>
+                )}
+              </div>
+            )}
+
             <div
               style={{
                 maxWidth: "400px",
@@ -224,23 +377,44 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                 alignItems: "center",
               }}
             >
-              {/* QR Scanner button - now available on all platforms */}
-              <IonButton
-                fill="outline"
-                size="default"
-                style={{
-                  width: "100%",
-                  height: "36px",
-                  fontSize: isNarrowScreen ? "13px" : undefined,
-                }}
-                onClick={() => {
-                  // Open QR Scanner modal
-                  setShowQRScanner(true)
-                }}
-              >
-                <IonIcon icon={cameraOutline} slot="start" />
-                TAKE A PICTURE
-              </IonButton>
+              {/* Optional photo of the station (phone only), sent with the unit. */}
+              {isNativeApp && (
+                <>
+                  <input
+                    ref={photoInputRef}
+                    type="file"
+                    accept="image/*"
+                    capture="environment"
+                    style={{ display: "none" }}
+                    onChange={async (e) => {
+                      const file = e.target.files?.[0]
+                      e.target.value = ""
+                      if (!file) return
+                      try {
+                        setPictureBase64(await photoFileToJpegDataUrl(file))
+                      } catch (error) {
+                        presentAlert({
+                          header: "Photo",
+                          message: error instanceof Error ? error.message : "Could not read the photo",
+                          buttons: ["OK"],
+                        })
+                      }
+                    }}
+                  />
+                  <IonButton
+                    fill="outline"
+                    size="default"
+                    style={{
+                      width: "100%",
+                      fontSize: isNarrowScreen ? "13px" : undefined,
+                    }}
+                    onClick={() => photoInputRef.current?.click()}
+                  >
+                    <IonIcon icon={cameraOutline} slot="start" />
+                    {pictureBase64 ? "RETAKE PICTURE" : "TAKE A PICTURE"}
+                  </IonButton>
+                </>
+              )}
               <IonButton
                 fill="outline"
                 size="default"
@@ -375,6 +549,22 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
               </IonButton>
             </div>
 
+            {pictureBase64 && (
+              <div style={{ position: "relative", width: "96px", margin: "8px 0" }}>
+                <img
+                  src={pictureBase64}
+                  alt="Station photo"
+                  style={{ width: "96px", height: "72px", objectFit: "cover", borderRadius: "6px", display: "block" }}
+                />
+                <IonIcon
+                  icon={closeCircle}
+                  aria-label="Remove photo"
+                  style={{ position: "absolute", top: "-8px", right: "-8px", fontSize: "22px", color: "#666", cursor: "pointer" }}
+                  onClick={() => setPictureBase64(null)}
+                />
+              </div>
+            )}
+
             <div className={s.addUnitForm} style={{ marginTop: "0px" }}>
               {/* Site Selection */}
               <IonItem className={s.addUnitFormItem}>
@@ -403,7 +593,9 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                     setSelectedSite(newSite)
                     setSelectedSiteForAddUnit(newSite)
 
-                    if (selectedSiteObj) {
+                    if (positionLocked) {
+                      // The unit stays at the GPS position.
+                    } else if (selectedSiteObj) {
                       // Update coordinates in the input fields
                       if (selectedSiteObj.lat !== undefined) {
                         setUnitLatitude(selectedSiteObj.lat.toString())
@@ -456,9 +648,9 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
               </IonItem>
 
               {/* Site Group Selection - Show when there are site groups available */}
-              {siteGroups.length > 0 && (
+              {(siteGroups.length > 1 || formErrors.siteGroup) && (
                 <IonItem
-                  className={s.addUnitFormItem}
+                  className={`${s.addUnitFormItem} ${formErrors.siteGroup ? s.addUnitFormItemError : ""}`}
                   style={{
                     "--background": "transparent",
                     "--background-hover": "transparent",
@@ -562,6 +754,7 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                         value={selectedSiteGroup}
                         onIonChange={(e) => {
                           setSelectedSiteGroup(e.detail.value)
+                          if (e.detail.value) setFormErrors((prev) => ({ ...prev, siteGroup: false }))
                         }}
                       >
                         {siteGroups.length > 0 ? (
@@ -718,6 +911,7 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                     `,
                     }}
                   />
+                  {!isNativeApp && (
                   <IonSelect
                     id="sensor-prefix-select"
                     value={sensorPrefix}
@@ -749,6 +943,7 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                     <IonSelectOption value="ANM">ANM</IonSelectOption>
                     <IonSelectOption value="TSG">TSG</IonSelectOption>
                   </IonSelect>
+                  )}
                   <div style={{ display: "flex", alignItems: "center", flex: 1, gap: "8px" }}>
                     <IonInput
                       type="text"
@@ -767,7 +962,7 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                         "--padding-end": "0",
                         opacity: 1,
                       }}
-                      placeholder="sensor ID"
+                      placeholder={isNativeApp ? "e.g. ANM05037" : "sensor ID"}
                       value={sensorId}
                       onIonInput={(e) => {
                         setSensorId(e.detail.value!)
@@ -841,7 +1036,8 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                           const layerName = layer.name
                           return (
                             layerMapping[layerKey] !== undefined ||
-                            layerMapping[layerName] !== undefined
+                            layerMapping[layerName] !== undefined ||
+                            layerKey === selectedLayer // e.g. a layer added by a scanned label
                           )
                         })
                         .map((layer) => (
@@ -852,6 +1048,7 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                     </>
                   )}
                 </IonSelect>
+                {userRole === "Admin" && (
                 <IonButton
                   fill="outline"
                   size="small"
@@ -877,6 +1074,7 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                 >
                   New Layer
                 </IonButton>
+                )}
               </IonItem>
 
               {/* Layer preview section */}
@@ -978,12 +1176,26 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                 </div>
               )}
 
-              {/* Request Hardware Field */}
+              {/* Request Hardware Field (not for WXVS) */}
+              {selectedLayer !== "WXVS" && (
               <IonItem className={s.addUnitFormItem}>
-                <IonLabel position="fixed" color="light" style={{ minWidth: "80px", alignSelf: "center" }}>
+                {/* Takes the free width (not the fixed 100 px of a "fixed" label): one line unless
+                    the screen is too narrow for it. */}
+                <IonLabel
+                  position="fixed"
+                  color="light"
+                  style={{
+                    flex: "1 1 auto",
+                    width: "auto",
+                    maxWidth: "none",
+                    minWidth: "80px",
+                    whiteSpace: "normal",
+                    alignSelf: "center",
+                  }}
+                >
                   Request Hardware
                 </IonLabel>
-                <div style={{ display: "flex", alignItems: "center", flex: 1, justifyContent: "flex-end" }}>
+                <div style={{ display: "flex", alignItems: "center", flex: "0 0 auto", justifyContent: "flex-end" }}>
                   <IonCheckbox
                     style={{ marginRight: "8px" }}
                     checked={requestHardware}
@@ -1006,12 +1218,13 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                   />
                 </div>
               </IonItem>
+              )}
 
               {/* ADD UNIT Button */}
               <IonButton
                 expand="block"
                 fill="solid"
-                disabled={localStorage.getItem("userRole") === "User"}
+                disabled={localStorage.getItem("userRole") === "User" || isSaving}
                 title={
                   localStorage.getItem("userRole") === "User"
                     ? "This action is not available for your user role"
@@ -1053,11 +1266,13 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                   // Validate form data (sensorPrefix can be empty!)
                   const hasErrors = {
                     site: !selectedSite,
-                    siteGroup: false, // Site group is optional
+                    // Required when the user has site groups (one is picked automatically).
+                    siteGroup: siteGroups.length > 0 && !selectedSiteGroup,
                     unitName: !unitName.trim(),
                     latitude: !unitLatitude,
                     longitude: !unitLongitude,
-                    sensor: !sensorId.trim(), // Only check that sensorId is not empty
+                    // Not with Request Hardware: then the server makes the next ANM number.
+                    sensor: !sensorId.trim() && !requestHardware,
                     layer: !selectedLayer,
                   }
 
@@ -1068,6 +1283,11 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                   if (selectedLayer.toLowerCase() === "moist" && (moistLevel === undefined || moistLevel === null || moistLevel === 0)) {
                     setMoistLevelError(true)
                     setMoistLevelErrorMessage("Sensor count is required for Moist layer")
+                    hasMoistError = true
+                  } else if (selectedLayer.toLowerCase() === "moist" && (moistLevel! < 1 || moistLevel! > 12)) {
+                    // Also a count that came from a scanned label (typing is checked as you go).
+                    setMoistLevelError(true)
+                    setMoistLevelErrorMessage("Input sensor count from 1 to 12")
                     hasMoistError = true
                   } else if (moistLevelError) {
                     // Check if there's a moist level validation error (like out of range)
@@ -1092,7 +1312,7 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                     return
                   }
 
-                  const fullSensorId = `${sensorPrefix}${sensorId}`
+                  const fullSensorId = `${sensorPrefix}${sensorId}`.trim()
 
                   // Prepare options for unit creation handler
                   const createUnitOptions: CreateUnitOptions = {
@@ -1115,7 +1335,14 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                     qrBudgetLines,
                     qrRawMetric,
                     qrDisplayMetric,
+                    qrSensorCount,
+                    qrInstallDate,
+                    qrDatasource,
                     newLayerConfigData,
+                    pictureBase64,
+                    siteGroupNames: siteGroups.map((g) => g.name),
+                    setIsSaving,
+                    onFormReset,
 
                     // Props
                     userId,
@@ -1161,7 +1388,7 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                 }}
               >
                 <IonIcon icon={add} slot="start" />
-                ADD UNIT
+                {isSaving ? "SAVING..." : "ADD UNIT"}
               </IonButton>
             </div>
           </div>

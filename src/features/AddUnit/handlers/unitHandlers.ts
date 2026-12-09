@@ -1,29 +1,41 @@
 import type { Site, UserId } from "../../../types"
 import type { FormErrors, NewLayerConfigData } from "../types"
+import axios from "axios"
 import { getSiteList } from "../../../pages/Map/data/getSiteList"
 
+/** Body of POST api/add-unit (guide "Add Unit and QR Scan", Dec 2026). */
 export interface UnitData {
   name: string
   lat: number
   lng: number
-  userId: UserId
   site: string
+  sensorId: string
   layer: string
-  siteGroup?: string
-  installDate: string
-  timezone: string
-  warnIfSensorIdExist: boolean
-  askOverrideInstallDate: boolean
-  requestHardware: boolean
-  sensorId?: string
-  sensorCount?: number
-  newLayerConfig?: NewLayerConfigData
-  datasource?: any
+  sensorCount: number
+  userId: UserId
+  siteGroup: string
+  datasource: number | null
   customFields: { [key: string]: any }
   budgetLines: { [key: string]: any }
   rawMetric: number
   displayMetric: number
-  pictureBase64: null
+  installDate: string
+  timezone: string
+  warnIfSensorIdExist: boolean
+  askOverrideInstallDate: boolean
+  newLayerConfig: NewLayerConfigData | null
+  pictureBase64: string | null
+  requestHardware: boolean
+}
+
+interface AddUnitResponse {
+  success: boolean
+  error?: string | null
+  askOverrideInstallDate?: boolean
+  userNotInSiteGroup?: boolean
+  sensorIdExistWarn?: boolean
+  sensorIdExistOnLayer?: string | string[] | null
+  installDate?: string | null
 }
 
 export interface CreateUnitOptions {
@@ -46,7 +58,18 @@ export interface CreateUnitOptions {
   qrBudgetLines: { [key: string]: any }
   qrRawMetric: number
   qrDisplayMetric: number
+  qrSensorCount?: number
+  qrInstallDate?: string
+  qrDatasource?: number
   newLayerConfigData?: NewLayerConfigData
+
+  // Station photo (data:image/jpeg;base64,...) or null
+  pictureBase64: string | null
+  // The user's site groups (for the "no access to the Site Group" answer)
+  siteGroupNames: string[]
+  setIsSaving: (saving: boolean) => void
+  // Clears what lives outside the form hook: QR extras, GPS lock, photo
+  onFormReset: () => void
 
   // Props
   userId: UserId
@@ -96,7 +119,6 @@ export const clearFormFields = (options: Omit<CreateUnitOptions, "markers" | "va
     setSensorId,
     setSensorPrefix,
     setSelectedLayer,
-    setSelectedSiteGroup,
     setMoistLevel,
     setRequestHardware,
     setFormErrors,
@@ -109,6 +131,7 @@ export const clearFormFields = (options: Omit<CreateUnitOptions, "markers" | "va
     setQrDisplayMetric,
     setNewLayerConfigData,
     setTempLayerName,
+    onFormReset,
   } = options
 
   // Clear text inputs
@@ -118,9 +141,8 @@ export const clearFormFields = (options: Omit<CreateUnitOptions, "markers" | "va
 
   // DON'T clear coordinate inputs - they show the map center position
 
-  // Clear selectors
+  // Clear selectors (the Site Group stays: the next unit usually goes to the same group)
   setSelectedLayer("")
-  setSelectedSiteGroup("")
 
   // Clear other form fields
   setMoistLevel(undefined)
@@ -149,6 +171,8 @@ export const clearFormFields = (options: Omit<CreateUnitOptions, "markers" | "va
   // Clear new layer config and temp layer name
   setNewLayerConfigData(undefined)
   setTempLayerName(undefined)
+
+  onFormReset()
 }
 
 /**
@@ -243,14 +267,37 @@ export const reloadAndLogChanges = async (options: {
   })
 }
 
+/** The phone's UTC offset in hours as text, as the old app sent it: "-8", "+2", "" for UTC. */
+const phoneUtcOffset = () => {
+  const hours = -new Date().getTimezoneOffset() / 60
+  if (hours === 0) return ""
+  return hours > 0 ? `+${hours}` : String(hours)
+}
+
+/** Today's date on the phone (not in UTC), yyyy-MM-dd. */
+const phoneToday = () => {
+  const now = new Date()
+  const pad = (n: number) => String(n).padStart(2, "0")
+  return `${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}`
+}
+
+/** The Layer list shows the server's "SoilTemp" layer as "TempRH"; the API wants the real name. */
+const toServerLayer = (layer: string) => (layer === "TempRH" ? "SoilTemp" : layer)
+
+const cleanServerError = (message: string) => message.replace(/^java\.lang\.RuntimeException:\s*/, "")
+
+const isMoistLayer = (layer: string) => layer.toLowerCase() === "moist"
+
 /**
- * Creates a new unit with comprehensive validation and error handling
+ * Saves the unit: POST api/add-unit, then the server's questions in the guide's order
+ * (sensor ID exists → install date → site group), each answered by sending again.
  */
 export const createUnit = async (
   options: CreateUnitOptions,
   overrideFlags?: {
     warnIfSensorIdExist?: boolean
     askOverrideInstallDate?: boolean
+    siteGroup?: string
   },
 ) => {
   const {
@@ -270,6 +317,10 @@ export const createUnit = async (
     qrBudgetLines,
     qrRawMetric,
     qrDisplayMetric,
+    qrSensorCount,
+    qrInstallDate,
+    qrDatasource,
+    pictureBase64,
     newLayerConfigData,
     userId,
     siteList,
@@ -280,213 +331,183 @@ export const createUnit = async (
     setActiveTab,
     setNavigationHistory,
     presentAlert,
-    setSiteGroupError,
+    siteGroupNames,
+    setSelectedSiteGroup,
+    setFormErrors,
+    setIsSaving,
   } = options
 
-  // Get current date in YYYY-MM-DD format
-  const currentDate = new Date().toISOString().split("T")[0]
-
-  // Determine timezone: QR code first, then browser timezone
-  const timezone = qrTimezone || Intl.DateTimeFormat().resolvedOptions().timeZone
-
-  // Check if sensor ID was modified after QR scan
-  const sensorIdModified = isQRScanned && !!scannedSensorId && scannedSensorId !== fullSensorId
-
-  const unitData: UnitData = {
-    // Required Fields
-    name: unitName,
-    lat: Number.parseFloat(unitLatitude),
-    lng: Number.parseFloat(unitLongitude),
-    userId: userId,
-    site: selectedSite,
-    layer: selectedLayer,
-    siteGroup: selectedSiteGroup || undefined,
-    installDate: currentDate,
-    timezone: timezone,
-    warnIfSensorIdExist:
-      overrideFlags?.warnIfSensorIdExist !== undefined
-        ? Boolean(overrideFlags.warnIfSensorIdExist)
-        : !isQRScanned || sensorIdModified,
-    askOverrideInstallDate:
-      overrideFlags?.askOverrideInstallDate !== undefined ? Boolean(overrideFlags.askOverrideInstallDate) : true,
-    requestHardware: requestHardware,
-
-    // Optional Fields
-    sensorId: fullSensorId || undefined,
-    sensorCount: selectedLayer.toLowerCase() === "moist" ? moistLevel : undefined,
-    newLayerConfig: newLayerConfigData || undefined,
-    datasource: undefined,
-    customFields: qrCustomFields,
-    budgetLines: qrBudgetLines,
-    rawMetric: qrRawMetric,
-    displayMetric: qrDisplayMetric,
-    pictureBase64: null,
+  const siteGroup = overrideFlags?.siteGroup ?? selectedSiteGroup
+  // The sensor ID came from the label (and wasn't changed): no "already exists" question.
+  const sensorIdFromQr = isQRScanned && !!scannedSensorId && scannedSensorId === fullSensorId
+  const warnIfSensorIdExist = overrideFlags?.warnIfSensorIdExist ?? !sensorIdFromQr
+  const askOverrideInstallDate = overrideFlags?.askOverrideInstallDate ?? true
+  // Sent again from an alert button: wait for that alert to close, or the next question (shown
+  // while it is still closing) is lost.
+  const retry = (flags: { warnIfSensorIdExist?: boolean; askOverrideInstallDate?: boolean; siteGroup?: string }) => {
+    setTimeout(() => void createUnit(options, { warnIfSensorIdExist, askOverrideInstallDate, siteGroup, ...flags }), 350)
   }
 
+  const unitData: UnitData = {
+    name: unitName.trim() || fullSensorId || "New Sensor",
+    lat: Number.parseFloat(unitLatitude),
+    lng: Number.parseFloat(unitLongitude),
+    site: selectedSite,
+    sensorId: fullSensorId,
+    layer: toServerLayer(selectedLayer),
+    // Moist: the Sensor Count box. Other layers: the label's count, else 0 (not used).
+    sensorCount: isMoistLayer(selectedLayer) ? moistLevel ?? 0 : qrSensorCount ?? 0,
+    userId,
+    siteGroup,
+    // null → the server uses data source 15 (Hyperion).
+    datasource: qrDatasource ?? null,
+    customFields: qrCustomFields ?? {},
+    budgetLines: qrBudgetLines ?? {},
+    rawMetric: qrRawMetric ?? 0,
+    displayMetric: qrDisplayMetric ?? 0,
+    installDate: qrInstallDate || phoneToday(),
+    timezone: qrTimezone || phoneUtcOffset(),
+    warnIfSensorIdExist,
+    askOverrideInstallDate,
+    newLayerConfig: newLayerConfigData ?? null,
+    pictureBase64: pictureBase64 ?? null,
+    requestHardware,
+  }
+
+  let result: AddUnitResponse
+  setIsSaving(true)
   try {
-    // Make POST request to add unit
-    const response = await fetch("https://app.agrinet.us/api/add-unit", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        User: userId.toString(),
-      },
-      body: JSON.stringify(unitData),
+    // axios, like every other call: it carries the app's Version header, which the server needs
+    // to run the site-group check.
+    const response = await axios.post<AddUnitResponse>("https://app.agrinet.us/api/add-unit", unitData, {
+      headers: { User: String(userId) },
     })
-    if (!response.ok) {
-      const errorData = await response.json().catch(() => ({ message: response.statusText }))
-      throw new Error(errorData.message || `Failed to add unit: ${response.statusText}`)
-    }
+    result = response.data
+  } catch (error) {
+    const data = axios.isAxiosError(error) ? error.response?.data : undefined
+    const serverMessage =
+      typeof data === "string" ? data : data && typeof data === "object" ? (data.error || data.message) : undefined
+    presentAlert({
+      header: "Error",
+      message: cleanServerError(
+        serverMessage || (error instanceof Error ? error.message : "Failed to add unit. Please try again."),
+      ),
+      buttons: ["OK"],
+    })
+    return
+  } finally {
+    setIsSaving(false)
+  }
 
-    const result = await response.json()
+  if (result.sensorIdExistWarn) {
+    const layers = result.sensorIdExistOnLayer
+    const layerText = Array.isArray(layers) ? layers.join(", ") : layers || "another"
+    presentAlert({
+      header: "Warning",
+      message: `This sensor ID already exist in the ${layerText} layer(s)`,
+      buttons: [
+        { text: "Cancel", role: "cancel" },
+        { text: "Continue", handler: () => retry({ warnIfSensorIdExist: false }) },
+      ],
+    })
+    return
+  }
 
-    // Check if the operation was successful
-    if (result.success === false) {
-      // Handle sensor ID already exists
-      if (result.sensorIdExistWarn === true) {
-        const layers = result.sensorIdExistOnLayer || []
-        const layerText =
-          layers.length > 0 ? `the ${layers.join(", ")} layer${layers.length > 1 ? "s" : ""}` : "another layer"
+  if (result.askOverrideInstallDate) {
+    presentAlert({
+      header: "Warning",
+      message: `This sensor already exist and has install data: ${result.installDate ?? "unknown"}, override this by current date?`,
+      buttons: [
+        { text: "Cancel", role: "cancel" },
+        {
+          text: "Override install date",
+          handler: () => retry({ warnIfSensorIdExist: false, askOverrideInstallDate: false }),
+        },
+      ],
+    })
+    return
+  }
 
-        setTimeout(() => {
-          presentAlert({
-            header: "⚠️ Warning",
-            message: `This sensor ID already exist in ${layerText}`,
-            buttons: [
-              {
-                text: "Cancel",
-                role: "cancel",
-              },
-              {
-                text: "Continue",
-                handler: () => {
-                  createUnit(options, {
-                    warnIfSensorIdExist: false,
-                    askOverrideInstallDate: overrideFlags?.askOverrideInstallDate,
-                  })
-                },
-              },
-            ],
-          })
-        }, 100)
-        return
-      }
-
-      // Handle install date conflict
-      if (result.askOverrideInstallDate === true) {
-        const existingDate = result.installDate || "unknown date"
-
-        setTimeout(async () => {
-          try {
-            await presentAlert({
-              header: "Warning",
-              message: `This sensor already exist and has install data: ${existingDate}, override this by current date?`,
-              buttons: [
-                {
-                  text: "Cancel",
-                  role: "cancel",
-                  handler: () => {},
-                },
-                {
-                  text: "Override install date",
-                  handler: () => {
-                    createUnit(options, {
-                      warnIfSensorIdExist: overrideFlags?.warnIfSensorIdExist,
-                      askOverrideInstallDate: false,
-                    })
-                  },
-                },
-              ],
-            })
-          } catch (error) {
-            console.error("Error presenting alert:", error)
-          }
-        }, 100)
-        return
-      }
-
-      // Handle site group access issue
-      if (result.userNotInSiteGroup === true) {
-        const invalidGroup = result.siteGroup || selectedSiteGroup
-        const correctGroups = result.userSiteGroups || []
-
-        setTimeout(() => {
-          setSiteGroupError({
-            invalidGroup: invalidGroup,
-            correctGroups: correctGroups,
-          })
-        }, 300)
-
-        return
-      }
-
-      // General error
-      const errorMessage = result.error || "Failed to add unit. Please try again."
+  if (result.userNotInSiteGroup) {
+    const message = `Current User has no access to the Site Group ${siteGroup}.`
+    // The refused group may be one a scanned label added to the list: it doesn't count.
+    const usableGroups = siteGroupNames.filter((name) => name !== siteGroup)
+    if (usableGroups.length === 1) {
+      const onlyGroup = usableGroups[0]
       presentAlert({
-        header: "❌ Error",
-        message: errorMessage,
-        buttons: ["Close"],
-      })
-      return
-    }
-
-    // Success! Store old site list for comparison
-    const oldSiteList = JSON.parse(JSON.stringify(siteList))
-
-    // Show success alert
-    setTimeout(() => {
-      presentAlert({
-        header: "✓ Added",
-        message: "Unit successfully added.\nDo you want create another one?",
-        backdropDismiss: false,
+        header: "Site Group",
+        message: `${message} Use ${onlyGroup} instead?`,
         buttons: [
+          { text: "Cancel", role: "cancel" },
           {
-            text: "To map",
-            handler: async () => {
-              setShowQRScanner(false)
-              clearFormFields(options)
-
-              await reloadAndLogChanges({
-                userId,
-                markers,
-                setMarkers,
-                setSiteList,
-                siteList,
-                fullSensorId,
-                oldSiteList,
-              })
-
-              setTimeout(() => {
-                setActiveTab("map")
-                setNavigationHistory((prev) => prev.slice(0, -1))
-              }, 100)
-            },
-          },
-          {
-            text: "Add next",
+            text: `Use ${onlyGroup}`,
             handler: () => {
-              clearFormFields(options)
+              setSelectedSiteGroup(onlyGroup)
+              retry({ siteGroup: onlyGroup })
             },
           },
         ],
       })
-    }, 100)
-  } catch (error) {
-    console.error("Error adding unit:", error)
+    } else {
+      // Back to the Site Group list: clear the choice and mark the field.
+      setSelectedSiteGroup("")
+      setFormErrors((prev) => ({ ...prev, siteGroup: true }))
+      presentAlert({ header: "Site Group", message: `${message} Please choose another Site Group.`, buttons: ["OK"] })
+    }
+    return
+  }
 
+  if (!result.success) {
     presentAlert({
       header: "Error",
-      message: error instanceof Error ? error.message : "Failed to add unit. Please try again.",
+      message: cleanServerError(result.error || "Failed to add unit. Please try again."),
       buttons: ["OK"],
     })
+    return
   }
+
+  const oldSiteList = JSON.parse(JSON.stringify(siteList))
+  // The new unit (and a new site) shows on the next api/map/sites call: reload either way.
+  const reload = () =>
+    reloadAndLogChanges({ userId, markers, setMarkers, setSiteList, siteList, fullSensorId, oldSiteList })
+
+  presentAlert({
+    header: "Added",
+    message: "Unit successfully added. Do you want create another one?",
+    backdropDismiss: false,
+    buttons: [
+      {
+        text: "To map",
+        handler: async () => {
+          setShowQRScanner(false)
+          clearFormFields(options)
+          await reload()
+          setActiveTab("map")
+          setNavigationHistory((prev) => prev.slice(0, -1))
+        },
+      },
+      {
+        text: "Add next",
+        handler: () => {
+          clearFormFields(options)
+          void reload()
+        },
+      },
+    ],
+  })
 }
 
 /**
  * Validates sensor ID and creates unit
  */
 export const validateAndCreateUnit = (options: CreateUnitOptions) => {
-  const { fullSensorId, validateSensorId, presentAlert } = options
+  const { fullSensorId, validateSensorId, presentAlert, requestHardware } = options
+
+  // No sensor ID with Request Hardware: the server makes the next ANM number.
+  if (!fullSensorId && requestHardware) {
+    createUnit(options)
+    return
+  }
 
   const validation = validateSensorId(fullSensorId)
 

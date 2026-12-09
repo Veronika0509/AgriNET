@@ -27,6 +27,16 @@ export interface NewLayerConfigData {
   markerType: string
 }
 
+/**
+ * Where Latitude/Longitude come from: "off" = the map cross-hair; after a QR scan "locating"
+ * (waiting for GPS), "locked" (the GPS fix, accuracy in metres) or "failed" (back to the cross-hair).
+ */
+export type GpsState =
+  | { status: "off" }
+  | { status: "locating"; bestAccuracy?: number }
+  | { status: "locked"; accuracy: number; cachedAgeSec?: number }
+  | { status: "failed"; reason: import("../utils/gpsFix").GpsFailure }
+
 export type HTMLIonInputElement = HTMLElement & { value?: string | number | null }
 
 export interface AddUnitTabProps {
@@ -139,30 +149,24 @@ export interface AddUnitTabProps {
   setActiveTab: (tab: string) => void
   setNavigationHistory: React.Dispatch<React.SetStateAction<string[]>>
 
+  // Scan QR Code, GPS position, station photo, saving
+  startQrScan: () => void
+  gps: GpsState
+  onUseMapPosition: () => void
+  onRetryGps: () => void
+  qrSensorCount: number | undefined
+  qrInstallDate: string | undefined
+  qrDatasource: number | undefined
+  pictureBase64: string | null
+  setPictureBase64: React.Dispatch<React.SetStateAction<string | null>>
+  isSaving: boolean
+  setIsSaving: React.Dispatch<React.SetStateAction<boolean>>
+  onFormReset: () => void
+
   // Handler functions
   showCreateNewSiteAlert: () => void
   showCreateNewLayerAlert: () => void
   showPurchaseRequestAlert: () => void
-}
-
-export interface QRData {
-  sensorId?: string
-  name?: string
-  siteName?: string
-  site?: string
-  lat?: number
-  lng?: number
-  lon?: number
-  siteGroup?: string
-  locall?: string
-  local?: string
-  timezone?: string
-  customFields?: any
-  budgetLines?: any
-  rawMetric?: number
-  displayMetric?: number
-  SensorCount?: number
-  sensorCount?: number
 }
 
 export interface UnitData {
