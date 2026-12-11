@@ -191,6 +191,19 @@ export const TempChartPage = (props: any) => {
   }
 
   useEffect(() => {
+    // A dead (skull) unit opens with its last available readings, which lie before the default
+    // window: show their real range in From/To so the dates match the chart.
+    const data = props.chartData
+    if (Array.isArray(data) && data.length) {
+      const first = new Date(String(data[0].DateTime).replace(' ', 'T'))
+      const last = new Date(String(data[data.length - 1].DateTime).replace(' ', 'T'))
+      if (!isNaN(first.getTime()) && !isNaN(last.getTime()) && last.getTime() < new Date(initialStartDate).getTime()) {
+        first.setHours(0, 0, 0, 0)
+        last.setHours(0, 0, 0, 0)
+        setStartDate(getDatetime(first))
+        setEndDate(getDatetime(last))
+      }
+    }
     setCurrentChartData({
       data: props.chartData,
       initialData: true
