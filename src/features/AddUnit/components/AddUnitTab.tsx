@@ -59,14 +59,11 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
 
   // Check if screen is narrow (less than 340px)
   const [isNarrowScreen, setIsNarrowScreen] = React.useState(window.innerWidth < 340)
-  // TEMP (styling): show "Take a picture" in a browser window up to 500px wide. Remove before release.
-  const [isPhoneWidth, setIsPhoneWidth] = React.useState(window.innerWidth <= 500)
 
   // Listen for window resize events
   React.useEffect(() => {
     const handleResize = () => {
       setIsNarrowScreen(window.innerWidth < 340)
-      setIsPhoneWidth(window.innerWidth <= 500)
     }
 
     window.addEventListener('resize', handleResize)
@@ -169,10 +166,6 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
   const userRole = localStorage.getItem("userRole")
   /** ADD UNIT is green (enabled) only for these roles; greyed out with a note for everyone else. */
   const canAddUnits = canAddUnitsRole(userRole)
-  // TEMP debug: the role that decides whether ADD UNIT is enabled. Remove before release.
-  React.useEffect(() => {
-    console.log(`[Add Unit] userRole: ${userRole ?? "(none)"}${canAddUnitsRole(userRole) ? "" : " → ADD UNIT is disabled"}`)
-  }, [userRole])
   const photoInputRef = React.useRef<HTMLInputElement>(null)
   // After a scan the unit stays at the GPS position (choosing a site doesn't move it).
   const positionLocked = gps.status === "locating" || gps.status === "locked"
@@ -391,8 +384,7 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
               }}
             >
               {/* Optional photo of the station (phone only), sent with the unit. */}
-              {/* TEMP: "|| isPhoneWidth" shows the button in a narrow browser window for styling. Remove before release. */}
-              {(isNativeApp || isPhoneWidth) && (
+              {isNativeApp && (
                 <>
                   <input
                     ref={photoInputRef}

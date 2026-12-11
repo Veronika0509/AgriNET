@@ -37,8 +37,6 @@ const Login: React.FC<LoginProps> = (props) => {
     }).then(response => {
       // Store all user data from the response
       if (response.data) {
-        // TEMP debug: which role this login has (ADD UNIT is disabled for "User"). Remove before release.
-        console.log(`[Login] user "${usernameInputValue}" (id ${response.data.id}) role: ${response.data.role ?? "(none)"}`);
         // Store individual fields
         if (response.data.role) {
           localStorage.setItem('userRole', response.data.role);
