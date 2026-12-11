@@ -176,10 +176,8 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
   return (
     <div
       style={{
-        height: "100vh",
         display: "flex",
         flexDirection: "column",
-        overflow: "hidden",
         position: "relative",
         backgroundColor: "white",
       }}
@@ -271,25 +269,19 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
         )}
       </div>
 
-      {/* Form section taking the other half */}
+      {/* Form section: grows with its content, so the whole page scrolls (not this block) */}
       <div
         style={{
-          height: "60vh",
           position: "relative",
         }}
       >
         {/* White overlay container */}
         <div
           style={{
-            position: "absolute",
-            top: 0,
-            left: 0,
-            right: 0,
-            bottom: 0,
+            position: "relative",
             backgroundColor: "white",
             zIndex: 1000,
             padding: "20px",
-            overflowY: "auto",
           }}
         >
           {/* Form Fields */}
@@ -298,7 +290,6 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
               maxWidth: "400px",
               margin: "0 auto",
               width: "100%",
-              paddingBottom: "100px",
             }}
           >
             {/* Scan QR Code: full width, directly under the map (iPhone and Android). */}

@@ -115,7 +115,7 @@ const AddUnitPage: React.FC<AddUnitPageProps> = (props) => {
         </IonToolbar>
       </IonHeader>
       <IonContent style={{ "--background": "white", "--padding-bottom": "calc(var(--bottom-menu-height, 56px) + 12px)" }}>
-        <div style={{ height: "100%"}} >
+        <div>
           {React.createElement(AddUnitContainer as any, {
             userId: props.userId,
             siteList: props.siteList,
