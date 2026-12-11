@@ -1,7 +1,6 @@
 import React from "react";
 import s from "../moist/style.module.css";
 import { cleanUniversalColor, type UniversalChartResponse } from "../../../../Map/config/universalMarker";
-import { universalLineLabel } from "../../../functions/types/universal/createUniversalChart";
 
 /** Chart palette, same as the chart uses when a line has no color. */
 const PALETTE = ["#000000", "#1f77b4", "#ff7f0e", "#2ca02c"];
@@ -48,7 +47,8 @@ export const UniversalTable: React.FC<UniversalTableProps> = ({ data }) => {
                 className={s.mainTabularDataTableTh}
                 style={{ backgroundColor: cleanUniversalColor(line.color, PALETTE[index % PALETTE.length]), color: "#fff" }}
               >
-                {universalLineLabel(line)}
+                {/* Only the dN_unit text from the settings row; D1, D2… when it is empty. */}
+                {(line.unit ?? "").trim() || line.key.toUpperCase()}
               </th>
             ))}
           </tr>

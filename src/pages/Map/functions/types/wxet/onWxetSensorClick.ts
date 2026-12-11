@@ -1,3 +1,4 @@
+import {withChartLoading} from "../../../../../components/ChartLoadingOverlay";
 import {getWxetMainChartData} from "../../../data/types/wxet/getWxetMainChartData";
 
 interface History {
@@ -15,7 +16,7 @@ export const onWxetSensorClick = async (
   setAdditionalChartData: (data: { metric: unknown; type: unknown }) => void,
   setChartPageType: (type: string) => void
 ): Promise<void> => {
-  const newChartData = await getWxetMainChartData(sensorId)
+  const newChartData = await withChartLoading(() => getWxetMainChartData(sensorId))
   setChartData(newChartData.data.data)
   setSiteId(sensorId)
   setSiteName(name)

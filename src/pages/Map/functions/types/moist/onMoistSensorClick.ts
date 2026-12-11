@@ -1,3 +1,4 @@
+import {withChartLoading} from "../../../../../components/ChartLoadingOverlay";
 import {getMoistMainChartData} from "../../../data/types/moist/getMoistMainChartData";
 import {getSensorItems} from "../../../data/getSensorItems";
 
@@ -15,7 +16,7 @@ export const onMoistSensorClick = async (
   setChartPageType: any
 ) => {
   // if (sensorId !== id) {
-  const newMoistChartData = await getMoistMainChartData(sensorId, false)
+  const newMoistChartData = await withChartLoading(() => getMoistMainChartData(sensorId, false))
   getSensorItems('moist-fuel', siteList).map((sensorItem: any) => {
     if (sensorItem.id === mainId) {
       setAdditionalChartData({linesCount: sensorItem.sensorCount, legend: newMoistChartData.data.legend})

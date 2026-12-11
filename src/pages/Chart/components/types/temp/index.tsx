@@ -19,7 +19,7 @@ import {compareDates} from "../../../functions/types/moist/compareDates";
 import {formatDate} from "../../../functions/formatDate";
 import {getDaysFromChartData} from "../../../functions/getDaysFromChartData";
 import {setDynamicChartHeight} from "../../../functions/chartHeightCalculator";
-import { loadChartPreferences } from "../../../../../utils/chartPreferences";
+import { loadChartPreferences, savedChartPeriodInDays } from "../../../../../utils/chartPreferences";
 import { setZoomMode as setGlobalZoomMode } from "../../../functions/zoomModeStore";
 import {createAdditionalChart} from "../../../functions/types/moist/createAdditionalChart";
 
@@ -32,7 +32,8 @@ export const TempChartPage = (props: any) => {
 
   // Load saved preference from storage
   const savedPreferences = loadChartPreferences()
-  const savedDays = Number(savedPreferences.dateDifferenceInDays) || 14
+  // Period to load, in days ("1" in Years mode means 365 days).
+  const savedDays = savedChartPeriodInDays(savedPreferences)
 
   const [dateDifferenceInDays, setDateDifferenceInDays] = React.useState(savedPreferences.dateDifferenceInDays);
 

@@ -20,6 +20,7 @@ import AddCommentModal from "../../AddComment/components/AddCommentModal"
 import { getComments } from "../../AddComment/data/getComments"
 import { getSoilTempChartData } from "../../../data/types/moist/getSoilTempChartData"
 import { getBatteryChartData } from "../../../data/types/moist/getBatteryChartData"
+import { ChartAreaSpinner, useChartLoading } from "../../ChartAreaLoading"
 import { Autowater } from "./components/Autowater"
 import { getRefillPrediction, RefillPredictionResponse } from "../../../data/types/moist/getRefillPrediction"
 import { updateCommentsArray } from "../../../functions/types/moist/updateCommentsArray"
@@ -31,7 +32,7 @@ import {setDynamicChartHeight} from "../../../functions/chartHeightCalculator";
 import { formatDate } from "../../../functions/formatDate";
 import { useAppContext } from "../../../../../context/AppContext";
 import { useHistory } from 'react-router-dom';
-import { loadChartPreferences } from "../../../../../utils/chartPreferences";
+import { loadChartPreferences, savedChartPeriodInDays } from "../../../../../utils/chartPreferences";
 import { TimeSeriesDataItem } from "../../../../../types/api";
 import { debugLog } from "../../../../../utils/debugConfig";
 import { setZoomMode as setGlobalZoomMode } from "../../../functions/zoomModeStore";
@@ -165,9 +166,11 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
   // Date state - Load saved preference from storage
   const currentDate: string = getCurrentDatetime()
   const savedPreferences = loadChartPreferences()
-  const savedDays = Number(savedPreferences.dateDifferenceInDays) || 14
+  // Period to load, in days ("1" in Years mode means 365 days).
+  const savedDays = savedChartPeriodInDays(savedPreferences)
 
-  const [dateDifferenceInDays, setDateDifferenceInDays] = useState<number>(savedDays)
+  // The picker's number: days, or years in Years mode.
+  const [dateDifferenceInDays, setDateDifferenceInDays] = useState<number>(Number(savedPreferences.dateDifferenceInDays) || 14)
 
   // Calculate initial start date based on saved preference
   const initialStartDate = (() => {
@@ -209,6 +212,8 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
 
   // Chart visibility state
   const [batteryChartShowed, setBatteryChartShowed] = useState<boolean>(false)
+  // Spinners over the charts while their data comes from the server.
+  const { loading: chartLoading, withLoading } = useChartLoading<"main" | "sum" | "soilTemp" | "battery">()
   const [soilTempChartShowed, setSoilTempChartShowed] = useState<boolean>(false)
 
   // Tabular data state - consolidated into objects
@@ -382,7 +387,7 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
             largeScreen: screenSize.large,
           })
         } else if (updateReason === "dates") {
-          const newMoistChartData: ChartResponse = await getMoistMainChartData(
+          const newMoistChartData: ChartResponse = await withLoading("main", getMoistMainChartData)(
             props.sensorId,
             historicMode,
             days,
@@ -478,7 +483,7 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
             largeScreen: screenSize.large,
           })
         } else {
-          const newData: ChartResponse = await getMoistMainChartData(
+          const newData: ChartResponse = await withLoading("main", getMoistMainChartData)(
             props.sensorId,
             historicMode,
             Number(currentDates[0]),
@@ -532,7 +537,7 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
             (colors: string[]) => updateTabularData("sum", { colors })
           )
         } else if (updateReason === "dates") {
-          const newSumChartData: ChartResponse = await getSumChartData(props.sensorId, historicMode, days, endDateDays)
+          const newSumChartData: ChartResponse = await withLoading("sum", getSumChartData)(props.sensorId, historicMode, days, endDateDays)
           setCurrentSumChartData(newSumChartData.data)
 
           if (isMoistCommentsShowed) {
@@ -596,7 +601,7 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
             (colors: string[]) => updateTabularData("sum", { colors })
           )
         } else {
-          const newData: ChartResponse = await getSumChartData(
+          const newData: ChartResponse = await withLoading("sum", getSumChartData)(
             props.sensorId,
             historicMode,
             Number(currentDates[0]),
@@ -650,7 +655,7 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
             (colors: string[]) => updateTabularData("soilTemp", { colors }),
           )
         } else if (updateReason === "dates") {
-          const newSoilTempChartData: ChartResponse = await getSoilTempChartData(props.sensorId, days, endDateDays)
+          const newSoilTempChartData: ChartResponse = await withLoading("soilTemp", getSoilTempChartData)(props.sensorId, days, endDateDays)
           setCurrentSoilTempChartData(newSoilTempChartData.data)
 
           if (isMoistCommentsShowed) {
@@ -723,7 +728,7 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
             (colors: string[]) => updateTabularData("soilTemp", { colors }),
           )
         } else {
-          const newSoilTempChartData: ChartResponse = await getSoilTempChartData(
+          const newSoilTempChartData: ChartResponse = await withLoading("soilTemp", getSoilTempChartData)(
             props.sensorId,
             Number(currentDates[0]),
             currentDates[1],
@@ -798,7 +803,7 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
             isMoistCommentsShowed,
           )
         } else if (updateReason === "dates") {
-          const newBatteryChartData = await getBatteryChartData(props.sensorId, days, endDateDays)
+          const newBatteryChartData = await withLoading("battery", getBatteryChartData)(props.sensorId, days, endDateDays)
           setCurrentBatteryChartData(newBatteryChartData.data as any)
 
           if (isMoistCommentsShowed) {
@@ -850,7 +855,7 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
             isMoistCommentsShowed,
           )
         } else {
-          const newBatteryChartData = await getBatteryChartData(
+          const newBatteryChartData = await withLoading("battery", getBatteryChartData)(
             props.sensorId,
             Number(currentDates[0]),
             currentDates[1],
@@ -1168,7 +1173,10 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
               setIsLoading={(isLoading: boolean) => updateTabularData("soilTemp", {isLoading})}
             />
 
-            <div className={s.additionalChart} id="soilTempChart"></div>
+            <div style={{ position: 'relative' }}>
+              <div className={s.additionalChart} id="soilTempChart"></div>
+              <ChartAreaSpinner show={chartLoading.soilTemp} />
+            </div>
           </div>
           {/* Battery Chart Section */}
           <div style={{display: batteryChartShowed ? 'block' : 'none'}} className="ion-margin-top">
@@ -1188,7 +1196,10 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
               setAddCommentModal={setMoistAddCommentModal}
             />
 
-            <div className={s.additionalChart} id="batteryChart"></div>
+            <div style={{ position: 'relative' }}>
+              <div className={s.additionalChart} id="batteryChart"></div>
+              <ChartAreaSpinner show={chartLoading.battery} />
+            </div>
           </div>
 
           {/* Main Soil Moisture Chart Section */}
@@ -1241,7 +1252,10 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
               />
             </div>
 
-            <div className={s.chart} id="mainChart" ></div>
+            <div style={{ position: 'relative' }}>
+              <div className={s.chart} id="mainChart" ></div>
+              <ChartAreaSpinner show={chartLoading.main} />
+            </div>
 
             <Autowater
               autowater={props.autowater}
@@ -1330,6 +1344,7 @@ export const MoistChartPage = (props: MoistChartPageProps) => {
             </p>
           )}
           <div id="sumChart" className={s.sumChart}></div>
+          <ChartAreaSpinner show={chartLoading.sum} />
         </div>
 
         {/* Comment Modal */}

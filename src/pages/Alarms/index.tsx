@@ -92,7 +92,7 @@ const RepeatCell = ({ alarm }: { alarm: UnitAlarm }) => {
   return (
     <td
       className={s.cellRepeat}
-      title={`Repeat alarm text every ${isDefault ? `${COOLDOWN_DEFAULT} min (default)` : `${minutes} min`}`}
+      title={`Snooze: ${isDefault ? `${COOLDOWN_DEFAULT} min (default)` : `${minutes} min`}`}
     >
       <span className={s.setpointValue}>{isDefault ? COOLDOWN_DEFAULT : minutes}</span>
       <span className={s.repeatUnit}>{isDefault ? "default" : "min"}</span>
@@ -458,7 +458,7 @@ const AlarmsPage: React.FC<AlarmsPageProps> = ({ setPage, siteList }) => {
                     <th>Unit</th>
                     <th className={s.cellSetpoint}>Low</th>
                     <th className={s.cellSetpoint}>High</th>
-                    <th className={s.cellRepeat} title="Repeat alarm text every … minutes">Repeat</th>
+                    <th className={s.cellRepeat} title="Snooze, minutes">Snooze</th>
                   </tr>
                 </thead>
                 <tbody>

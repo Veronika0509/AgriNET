@@ -1,3 +1,4 @@
+import {withChartLoading} from "../../../../../components/ChartLoadingOverlay";
 import {getFuelMainChartData} from "../../../data/types/wxet/getFuelMainChartData";
 
 interface History {
@@ -15,7 +16,7 @@ export const onFuelSensorClick = async (
   // setAdditionalChartData: (data: unknown) => void,
   setChartPageType: (type: string) => void
 ): Promise<void> => {
-  const newChartData = await getFuelMainChartData(sensorId)
+  const newChartData = await withChartLoading(() => getFuelMainChartData(sensorId))
   setChartData(newChartData.data.data)
   setSiteId(sensorId)
   setSiteName(name)

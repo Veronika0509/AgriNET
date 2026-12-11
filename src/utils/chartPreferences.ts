@@ -55,6 +55,15 @@ export function loadChartPreferences(): ChartPreferences {
 }
 
 /**
+ * The saved chart period in days. In "years" mode the saved number is years (e.g. "1" = 365 days).
+ */
+export function savedChartPeriodInDays(preferences: ChartPreferences = loadChartPreferences()): number {
+  const value = Number(preferences.dateDifferenceInDays);
+  if (!value || value < 0) return 14;
+  return preferences.selectedTab === 'years' ? value * 365 : value;
+}
+
+/**
  * Save layer selection preferences to localStorage
  * Stores per user and per site
  */

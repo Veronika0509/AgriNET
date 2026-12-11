@@ -1,3 +1,4 @@
+import {withChartLoading} from "../../../../../components/ChartLoadingOverlay";
 import {getTempMainChartData} from "../../../data/types/temp/getTempMainChartData";
 
 // Интерфейсы для типизации
@@ -26,7 +27,7 @@ export const onTempSensorClick = async (
   userId: string | number,
   present: PresentFunction
 ): Promise<void> => {
-  const newChartData = await getTempMainChartData(present, sensorId, userId)
+  const newChartData = await withChartLoading(() => getTempMainChartData(present, sensorId, userId))
   if (newChartData && newChartData.data) {
     setAdditionalChartData({metric: newChartData.data.metric})
     setChartData(newChartData.data.data)

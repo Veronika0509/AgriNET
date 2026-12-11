@@ -92,7 +92,7 @@ export const Alarm = (props: AlarmProps) => {
             ></AlarmItemSetpoints>
           </>
         )}
-        <IonText className={s.alarm_textTitle}>Repeat Alarm Text</IonText>
+        <IonText className={s.alarm_textTitle}>Snooze</IonText>
         <CooldownControl
           variant="chart"
           sensorId={props.sensorId}

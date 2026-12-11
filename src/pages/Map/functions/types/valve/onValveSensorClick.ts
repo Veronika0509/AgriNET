@@ -1,3 +1,4 @@
+import {withChartLoading} from "../../../../../components/ChartLoadingOverlay";
 import {getValveData} from "../../../data/types/valve/getValveData";
 
 interface History {
@@ -15,7 +16,7 @@ export const onValveSensorClick = async (
   setSiteName: (name: string) => void,
   setChartPageType: (type: string) => void
 ) => {
-  const newValveChartData = await getValveData(sensorId, userId)
+  const newValveChartData = await withChartLoading(() => getValveData(sensorId, userId))
   setChartData(newValveChartData.data)
   setSiteId(sensorId)
   setSiteName(name)

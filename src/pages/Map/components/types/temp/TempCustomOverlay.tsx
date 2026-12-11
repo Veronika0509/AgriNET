@@ -119,6 +119,24 @@ export const initializeTempCustomOverlay = (isGoogleApiLoaded: boolean) => {
         };
       }
 
+      /** Marker tap (normal or skull): opens the Temp/RH chart page. */
+      private openChart = () => {
+        if (this.longPress.wasLongPress) return;
+        onTempSensorClick(
+          this.history,
+          this.chartData.sensorId,
+          this.chartData.name,
+          this.setChartData,
+          this.setPage,
+          this.setSiteId,
+          this.setSiteName,
+          this.setAdditionalChartData,
+          this.setChartPageType,
+          this.userId,
+          this.present
+        );
+      }
+
       renderContent() {
         return (
           <div
@@ -128,22 +146,7 @@ export const initializeTempCustomOverlay = (isGoogleApiLoaded: boolean) => {
               onTouchMove={this.longPress.move}
             >
             {this.isValidChartData ? (
-              <div className={s.mainContainer} onClick={() => {
-                if (this.longPress.wasLongPress) return;
-                onTempSensorClick(
-                  this.history,
-                  this.chartData.sensorId,
-                  this.chartData.name,
-                  this.setChartData,
-                  this.setPage,
-                  this.setSiteId,
-                  this.setSiteName,
-                  this.setAdditionalChartData,
-                  this.setChartPageType,
-                  this.userId,
-                  this.present
-                );
-              }}>
+              <div className={s.mainContainer} onClick={this.openChart}>
                 <div className={s.overlay_chartContainer} style={{background: this.borderColor}}>
                   <div id={String(this.chartData.id)} className={s.overlay_chart} style={{ display: this.isTempMarkerChartDrawn ? 'block' : 'none' }}>
                     {this.chartData.alarmEnabled && (
@@ -166,7 +169,8 @@ export const initializeTempCustomOverlay = (isGoogleApiLoaded: boolean) => {
                 </div>
               </div>
             ) : (
-              <div className={s.overlay_skullImage}>
+              // Skull (no recent data): still opens the chart, so older data can be looked at.
+              <div className={s.overlay_skullImage} onClick={this.openChart} style={{cursor: 'pointer'}}>
                 <div className={s.overlay_skullImageContent}>
                   <img src={skull} alt=""/>
                   <p>{truncateText(this.chartData.name)}</p>

@@ -34,6 +34,7 @@ import '@ionic/react/css/display.css';
 
 import React, {useEffect} from "react";
 import Preloader from "./pages/Login/components/Preloader";
+import { ChartLoadingOverlay } from "./components/ChartLoadingOverlay";
 import Login from "./pages/Login";
 import Menu from "./pages/Menu";
 import Info from "./pages/Info";
@@ -444,6 +445,7 @@ const AppContent: React.FC = () => {
     <div>
       {isGoogleApiLoaded && (
         <IonApp>
+          <ChartLoadingOverlay/>
           <div>
             {page === 0
               ? <div>

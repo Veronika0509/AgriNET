@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import { IonButton, IonContent, IonIcon, IonSpinner } from "@ionic/react";
+import { ChartAreaSpinner, useChartLoading } from "../../ChartAreaLoading";
 import { gridOutline } from "ionicons/icons";
 import type * as am5 from "@amcharts/amcharts5";
 import TopSection from "../../TopSection";
@@ -9,7 +10,7 @@ import { getDatetime } from "../../DateTimePicker/functions/getDatetime";
 import { handleResize } from "../../../functions/handleResize";
 import { formatDate } from "../../../functions/formatDate";
 import { setDynamicChartHeight } from "../../../functions/chartHeightCalculator";
-import { loadChartPreferences } from "../../../../../utils/chartPreferences";
+import { loadChartPreferences, savedChartPeriodInDays } from "../../../../../utils/chartPreferences";
 import { setZoomMode as setGlobalZoomMode } from "../../../functions/zoomModeStore";
 import { createAdditionalChart } from "../../../functions/types/moist/createAdditionalChart";
 import { createUniversalChart, UNIVERSAL_CHART_DIV_ID } from "../../../functions/types/universal/createUniversalChart";
@@ -57,7 +58,8 @@ export const UniversalChartPage = (props: UniversalChartPageProps) => {
 
   const currentDate = getCurrentDatetime();
   const savedPreferences = loadChartPreferences();
-  const savedDays = Number(savedPreferences.dateDifferenceInDays) || 14;
+  // Period to load, in days ("1" in Years mode means 365 days).
+  const savedDays = savedChartPeriodInDays(savedPreferences);
   const [dateDifferenceInDays, setDateDifferenceInDays] = useState(savedPreferences.dateDifferenceInDays);
   const [startDate, setStartDate] = useState<string>(() => {
     const date = new Date(currentDate);
@@ -72,6 +74,7 @@ export const UniversalChartPage = (props: UniversalChartPageProps) => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [batteryChartShowed, setBatteryChartShowed] = useState(false);
+  const { loading: chartLoading, withLoading } = useChartLoading<"battery">();
   const [zoomMode, setZoomMode] = useState(false);
 
   // Tabular Data (built from the loaded chart data)
@@ -177,7 +180,7 @@ export const UniversalChartPage = (props: UniversalChartPageProps) => {
   useEffect(() => {
     if (!batteryChartShowed || !data?.hasBattery) return;
     let cancelled = false;
-    getUniversalBatteryData(query())
+    withLoading("battery", getUniversalBatteryData)(query())
       .then((points) => {
         if (cancelled) return;
         const batteryData = points
@@ -248,7 +251,10 @@ export const UniversalChartPage = (props: UniversalChartPageProps) => {
 
         <div style={{ display: batteryChartShowed && data?.hasBattery ? "block" : "none" }} className="ion-margin-top">
           <h2 className="ion-text-center">Battery Volts</h2>
-          <div className={s.additionalChart} id="batteryChart"></div>
+          <div style={{ position: "relative" }}>
+            <div className={s.additionalChart} id="batteryChart"></div>
+            <ChartAreaSpinner show={chartLoading.battery} />
+          </div>
         </div>
         <div data-chart-section="main-header">
           <h2 className="ion-text-center ion-margin-top" style={{ color: textColor }}>

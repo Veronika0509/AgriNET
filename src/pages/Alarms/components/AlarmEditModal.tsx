@@ -450,7 +450,7 @@ export const AlarmEditModal = ({ targets, alarms, onClose, onUpdated, notify, on
           ))}
 
           <section className={s.formSection}>
-            <h3 className={s.formSectionTitle}>Repeat alarm text</h3>
+            <h3 className={s.formSectionTitle}>Snooze</h3>
             {single ? (
               <CooldownControl
                 sensorId={single.sensorId}

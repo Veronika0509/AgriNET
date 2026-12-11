@@ -26,6 +26,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>AgriNET uses the camera to scan the QR code on a field station for registration into AgriNET, and to take an optional photo of the station.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>AgriNET uses your location to show your current position on the farm map and to record where a field station is installed when you scan its QR code. Location is only used while the app is open.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>AgriNET uses your location to show your current position on the farm map and to record where a field station is installed when you scan its QR code.</string>
 	<key>UIApplicationSceneManifest</key>

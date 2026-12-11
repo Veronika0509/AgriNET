@@ -13,7 +13,7 @@ import {
   type UnitAlarm,
 } from "../data/alarmsApi";
 
-export const COOLDOWN_LABEL = "Repeat alarm text every";
+export const COOLDOWN_LABEL = "Snooze";
 export const COOLDOWN_HELP = "While an alarm stays active, it is texted again after this many minutes.";
 
 const DEFAULT_OPTION = "default";
@@ -74,7 +74,7 @@ export const CooldownControl = ({ sensorId, value, onSaved, variant = "form" }: 
       const alarm = await setCooldown(sensorId, minutes);
       cooldownLog(`${sensorId}: saved ✓ server returned cooldownMins = ${alarm.cooldownMins}`, alarm);
       onSaved(alarm);
-      toast(`Repeat alarm text every ${alarm.cooldownMins ?? minutes} min`, "success");
+      toast(`Snooze: ${alarm.cooldownMins ?? minutes} min`, "success");
     } catch (error) {
       const message = badRequestMessage(error);
       cooldownLog(

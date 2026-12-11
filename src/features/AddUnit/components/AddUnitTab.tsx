@@ -35,6 +35,10 @@ export { type AddUnitTabProps }
 /** Phone app (not a browser): native scanner, station photo, no Sensor ID prefix list. */
 const isNativeApp = Capacitor.isNativePlatform()
 
+/** Roles allowed to create units (Jeff's Add Unit guide, "Who can add units"). */
+const ADD_UNIT_ROLES = ["Admin", "Dealer", "Superuser"]
+const canAddUnitsRole = (role: string | null) => !!role && ADD_UNIT_ROLES.includes(role)
+
 /** Why there is no GPS position, and what to do. The map cross-hair is used meanwhile. */
 const GPS_FAILURE_TEXT = {
   denied: isNativeApp
@@ -55,11 +59,14 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
 
   // Check if screen is narrow (less than 340px)
   const [isNarrowScreen, setIsNarrowScreen] = React.useState(window.innerWidth < 340)
+  // TEMP (styling): show "Take a picture" in a browser window up to 500px wide. Remove before release.
+  const [isPhoneWidth, setIsPhoneWidth] = React.useState(window.innerWidth <= 500)
 
   // Listen for window resize events
   React.useEffect(() => {
     const handleResize = () => {
       setIsNarrowScreen(window.innerWidth < 340)
+      setIsPhoneWidth(window.innerWidth <= 500)
     }
 
     window.addEventListener('resize', handleResize)
@@ -160,6 +167,12 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
   } = props
 
   const userRole = localStorage.getItem("userRole")
+  /** ADD UNIT is green (enabled) only for these roles; greyed out with a note for everyone else. */
+  const canAddUnits = canAddUnitsRole(userRole)
+  // TEMP debug: the role that decides whether ADD UNIT is enabled. Remove before release.
+  React.useEffect(() => {
+    console.log(`[Add Unit] userRole: ${userRole ?? "(none)"}${canAddUnitsRole(userRole) ? "" : " → ADD UNIT is disabled"}`)
+  }, [userRole])
   const photoInputRef = React.useRef<HTMLInputElement>(null)
   // After a scan the unit stays at the GPS position (choosing a site doesn't move it).
   const positionLocked = gps.status === "locating" || gps.status === "locked"
@@ -378,7 +391,8 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
               }}
             >
               {/* Optional photo of the station (phone only), sent with the unit. */}
-              {isNativeApp && (
+              {/* TEMP: "|| isPhoneWidth" shows the button in a narrow browser window for styling. Remove before release. */}
+              {(isNativeApp || isPhoneWidth) && (
                 <>
                   <input
                     ref={photoInputRef}
@@ -406,11 +420,12 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                     size="default"
                     style={{
                       width: "100%",
+                      whiteSpace: "nowrap",
                       fontSize: isNarrowScreen ? "13px" : undefined,
                     }}
                     onClick={() => photoInputRef.current?.click()}
                   >
-                    <IonIcon icon={cameraOutline} slot="start" />
+                    <IonIcon icon={cameraOutline} slot="start" style={{ fontSize: "1.2em" }} />
                     {pictureBase64 ? "RETAKE PICTURE" : "TAKE A PICTURE"}
                   </IonButton>
                 </>
@@ -1224,19 +1239,12 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
               <IonButton
                 expand="block"
                 fill="solid"
-                disabled={localStorage.getItem("userRole") === "User" || isSaving}
-                title={
-                  localStorage.getItem("userRole") === "User"
-                    ? "This action is not available for your user role"
-                    : ""
-                }
+                disabled={!canAddUnits || isSaving}
                 onClick={async () => {
                   const userRole = localStorage.getItem("userRole")
 
-                  // Check if user role is allowed to create units
-                  // Only Admin, Dealer, and Superuser can create units
-                  const allowedRoles = ["Admin", "Dealer", "Superuser"]
-                  if (!userRole || !allowedRoles.includes(userRole)) {
+                  // Only Admin, Dealer and Superuser can create units (the server refuses other roles too)
+                  if (!canAddUnitsRole(userRole)) {
                     presentAlert({
                       header: "Permission Denied",
                       message:
@@ -1390,6 +1398,11 @@ const AddUnitTab: React.FC<AddUnitTabProps> = (props) => {
                 <IonIcon icon={add} slot="start" />
                 {isSaving ? "SAVING..." : "ADD UNIT"}
               </IonButton>
+              {!canAddUnits && (
+                <p style={{ textAlign: "center", fontSize: "13px", color: "var(--ion-color-medium)", margin: "4px 0 0" }}>
+                  You don't have permission to add units. Only Admin, Dealer and Superuser logins can add them.
+                </p>
+              )}
             </div>
           </div>
         </div>
