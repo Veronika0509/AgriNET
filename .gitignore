@@ -29,4 +29,4 @@ yarn-error.log*
 # Optional eslint cache
 .eslintcache
 .aider*
-/.playwright-mcp/
+/.playwright-mcp/dist-v2

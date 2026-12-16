@@ -51,7 +51,7 @@ import { createUserId } from "./types";
 import './App.css'
 import {BudgetEditorTab} from "./pages/BudgetLinesEditor/components/BudgetEditorTab";
 import { useUrlSync } from "./hooks/useUrlSync";
-import { pageToUrl, parseCurrentUrl, isDeepLink, buildUrl } from "./utils/url";
+import { pageToUrl, parseCurrentUrl, isDeepLink, buildUrl, BASENAME } from "./utils/url";
 
 // Force Material ("md") mode on every platform so the iOS app renders the same
 // way the web build does (Ionic otherwise auto-switches to the "ios" look inside
@@ -143,7 +143,7 @@ const AppContent: React.FC = () => {
       // handler correctly sees where we came from when the user presses back.
       // We intentionally skip /menu here — IonReactRouter fires internal '/menu'
       // history events during tab animations that would corrupt pathBeforePop.
-      const path = location.pathname.replace('/AgriNET', '');
+      const path = location.pathname.replace(BASENAME, '');
       if (path === '/info' || path === '/budget') {
         currentPathRef.current = location.pathname;
       }
@@ -203,7 +203,7 @@ const AppContent: React.FC = () => {
       if (Number(userId) === 0) {
         // pushState (not replaceState) adds a new /login entry on top of the stack,
         // so every back swipe is intercepted — user can never reach a /menu entry
-        window.history.pushState(null, '', '/AgriNET/login');
+        window.history.pushState(null, '', BASENAME + '/login');
         history.replace('/login');
         setPage(0);
         return;
@@ -212,7 +212,7 @@ const AppContent: React.FC = () => {
       // Debounce: ignore popstate events within 500ms of a navigation we already handled
       if (timeSinceLast < 500) {
         // Fix URL if it drifted (e.g. browser popped extra entry)
-        window.history.replaceState(null, '', '/AgriNET/menu');
+        window.history.replaceState(null, '', BASENAME + '/menu');
         return;
       }
 
@@ -233,24 +233,24 @@ const AppContent: React.FC = () => {
       // pathBeforePop is reliable here because tab button onClick handlers explicitly
       // update currentPathRef.current when navigating to sub-pages (/budget, /info),
       // so we can correctly distinguish "was on /menu" vs "was on /budget".
-      const pathBeforePop = currentPathRef.current.replace('/AgriNET', '');
+      const pathBeforePop = currentPathRef.current.replace(BASENAME, '');
       if (currentPage === 0 && pathBeforePop === '/menu') {
         // Guard: user navigated to /info via the Menu button — the flag was set on click
         // and is immune to currentPathRef being reset by internal IonReactRouter events.
         if ((window as any).__infoFromMenu) {
           (window as any).__infoFromMenu = false;
-          window.history.replaceState(null, '', '/AgriNET/menu');
+          window.history.replaceState(null, '', BASENAME + '/menu');
           return;
         }
         // Guard: on Android, ionBackButton (Map → Menu) can trigger a spurious popstate
         // that fires after React commits page=0. Skip logout if we just came from Map.
         if (Date.now() - ((window as any).__mapToMenuTimestamp || 0) < 500) {
-          window.history.replaceState(null, '', '/AgriNET/menu');
+          window.history.replaceState(null, '', BASENAME + '/menu');
           return;
         }
         logoutRef.current();
-        window.history.pushState(null, '', '/AgriNET/login');
-        window.history.pushState(null, '', '/AgriNET/login');
+        window.history.pushState(null, '', BASENAME + '/login');
+        window.history.pushState(null, '', BASENAME + '/login');
         history.replace('/login');
         return;
       }
@@ -273,17 +273,17 @@ const AppContent: React.FC = () => {
         isNavigatingBackRef.current = true;
         pageRef.current = 0;
         setPage(0);
-        window.history.replaceState(null, '', '/AgriNET/menu');
+        window.history.replaceState(null, '', BASENAME + '/menu');
         // Push guard entry to absorb stale history entries
-        window.history.pushState(null, '', '/AgriNET/menu');
+        window.history.pushState(null, '', BASENAME + '/menu');
         return;
       }
 
       // Block going back to login when logged in — undo the back navigation
-      const currentUrl = window.location.pathname.replace('/AgriNET', '');
+      const currentUrl = window.location.pathname.replace(BASENAME, '');
       if (currentUrl === '/login' || currentUrl === '' || currentUrl === '/') {
-        window.history.pushState(null, '', '/AgriNET/menu');
-        window.history.pushState(null, '', '/AgriNET/menu');
+        window.history.pushState(null, '', BASENAME + '/menu');
+        window.history.pushState(null, '', BASENAME + '/menu');
         return;
       }
 
@@ -318,7 +318,7 @@ const AppContent: React.FC = () => {
 
         // If user is not logged in, navigate back (handles /info → back → /login on Android)
         if (Number(userId) === 0) {
-          const path = window.location.pathname.replace('/AgriNET', '');
+          const path = window.location.pathname.replace(BASENAME, '');
           if (path !== '/login') {
             window.history.back();
           }
@@ -329,18 +329,18 @@ const AppContent: React.FC = () => {
         if (currentPage === 2 || currentPage === 3 || currentPage === 4) {
           pageRef.current = 1;
           setPage(1);
-          window.history.replaceState(null, '', '/AgriNET/map');
+          window.history.replaceState(null, '', BASENAME + '/map');
         }
         // Pages 5-8 (Comments, AddUnit, DataList, Alarms) → back to Menu
         else if (currentPage === 5 || currentPage === 6 || currentPage === 7 || currentPage === 8) {
           isNavigatingBackRef.current = true;
           pageRef.current = 0;
-          window.history.replaceState(null, '', '/AgriNET/menu');
+          window.history.replaceState(null, '', BASENAME + '/menu');
           setPage(0);
         }
         // Page 0: handle Budget, Info, and Menu → Logout
         else if (currentPage === 0) {
-          const path = window.location.pathname.replace('/AgriNET', '');
+          const path = window.location.pathname.replace(BASENAME, '');
           // On menu page, back button = logout
           if (path === '/menu') {
             // Guard: user navigated to /info via "AgriNET Contact" menu button
@@ -356,8 +356,8 @@ const AppContent: React.FC = () => {
             }
             logoutRef.current();
             history.replace('/login');
-            window.history.pushState(null, '', '/AgriNET/login');
-            window.history.pushState(null, '', '/AgriNET/login');
+            window.history.pushState(null, '', BASENAME + '/login');
+            window.history.pushState(null, '', BASENAME + '/login');
             return;
           }
           if (path === '/login') {
@@ -368,7 +368,7 @@ const AppContent: React.FC = () => {
             if (previousPage) {
               if (previousPage.page !== 0) {
                 // Navigate to a non-router page (chart, map, etc.) via setPage
-                window.history.replaceState(null, '', '/AgriNET' + previousPage.path);
+                window.history.replaceState(null, '', BASENAME + previousPage.path);
                 setPage(previousPage.page);
                 if (previousPage.path === '/chart') {
                   setBudgetEditorReturnPage(null);
@@ -381,7 +381,7 @@ const AppContent: React.FC = () => {
             } else if (path === '/budget' && budgetEditorReturnPage === 'chart') {
               setBudgetEditorReturnPage(null);
               setPage(2);
-              window.history.replaceState(null, '', '/AgriNET/chart');
+              window.history.replaceState(null, '', BASENAME + '/chart');
             } else {
               // Fallback: go back in history (React Router will render /menu)
               window.history.back();
@@ -416,7 +416,7 @@ const AppContent: React.FC = () => {
             // Deep link path not recognized — fallback to menu
             setPage(0);
             history.replace('/menu');
-            setTimeout(() => window.history.pushState(null, '', '/AgriNET/menu'), 100);
+            setTimeout(() => window.history.pushState(null, '', BASENAME + '/menu'), 100);
           }
           setTimeout(() => { setIsInitialLoad(false); }, 500);
         });
@@ -424,7 +424,7 @@ const AppContent: React.FC = () => {
         // No deep link — go to menu as before
         setPage(0);
         history.replace('/menu');
-        setTimeout(() => window.history.pushState(null, '', '/AgriNET/menu'), 100);
+        setTimeout(() => window.history.pushState(null, '', BASENAME + '/menu'), 100);
         setTimeout(() => { setIsInitialLoad(false); }, 1500);
       }
     } else {
@@ -450,7 +450,7 @@ const AppContent: React.FC = () => {
             {page === 0
               ? <div>
                 {isInitialLoad && <Preloader/>}
-                <IonReactRouter basename="/AgriNET">
+                <IonReactRouter basename={BASENAME}>
                   <IonTabs>
                     <IonRouterOutlet>
                       <Route exact path="/login">
@@ -458,7 +458,7 @@ const AppContent: React.FC = () => {
                       </Route>
                       <Route exact path="/menu">
                         <Menu setPage={setPage} userId={userId} onBeforeNavigateToInfo={() => {
-                          currentPathRef.current = '/AgriNET/info';
+                          currentPathRef.current = BASENAME + '/info';
                           (window as any).__infoFromMenu = true;
                         }} />
                       </Route>
@@ -506,26 +506,26 @@ const AppContent: React.FC = () => {
                     ) : (
                       <IonTabBar slot="bottom">
                         <IonTabButton tab="menu" href={Number(userId) === 0 ? '/login' : '/menu'} onClick={() => {
-                          const currentPath = window.location.pathname.replace('/AgriNET', '');
+                          const currentPath = window.location.pathname.replace(BASENAME, '');
                           pushToNavigationHistory(currentPath, page);
                           // After navigating to menu, the next back press should trigger logout
-                          currentPathRef.current = '/AgriNET/menu';
+                          currentPathRef.current = BASENAME + '/menu';
                         }}>
                           <IonIcon icon={home}/>
                         </IonTabButton>
                         <IonTabButton tab="budget" href="/budget" style={(Number(userId) === 0 || currentPath.endsWith('/login')) ? { display: 'none' } : undefined} onClick={() => {
-                          const currentPath = window.location.pathname.replace('/AgriNET', '');
+                          const currentPath = window.location.pathname.replace(BASENAME, '');
                           pushToNavigationHistory(currentPath, page);
                           // Update currentPathRef so popstate knows we navigated away from /menu
-                          currentPathRef.current = '/AgriNET/budget';
+                          currentPathRef.current = BASENAME + '/budget';
                         }}>
                           <IonIcon icon={settings}/>
                         </IonTabButton>
                         <IonTabButton tab="info" href="/info" onClick={() => {
-                          const currentPath = window.location.pathname.replace('/AgriNET', '');
+                          const currentPath = window.location.pathname.replace(BASENAME, '');
                           pushToNavigationHistory(currentPath, page);
                           // Update currentPathRef so popstate knows we navigated away from /menu
-                          currentPathRef.current = '/AgriNET/info';
+                          currentPathRef.current = BASENAME + '/info';
                         }}>
                           <IonIcon icon={informationCircle}/>
                         </IonTabButton>
@@ -615,29 +615,29 @@ const AppContent: React.FC = () => {
               zIndex: 10000,
             }}>
               <button onClick={() => {
-                const cp = window.location.pathname.replace('/AgriNET', '');
+                const cp = window.location.pathname.replace(BASENAME, '');
                 pushToNavigationHistory(cp, page);
                 setPage(0);
                 history.replace('/menu');
-                currentPathRef.current = '/AgriNET/menu';
+                currentPathRef.current = BASENAME + '/menu';
               }} style={{background: 'none', border: 'none', cursor: 'pointer', padding: '8px 24px', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
                 <IonIcon icon={home} style={{fontSize: '24px', color: 'var(--ion-color-primary, #3880ff)'}} />
               </button>
               <button onClick={() => {
-                const cp = window.location.pathname.replace('/AgriNET', '');
+                const cp = window.location.pathname.replace(BASENAME, '');
                 pushToNavigationHistory(cp, page);
                 setPage(0);
                 history.replace('/budget');
-                currentPathRef.current = '/AgriNET/budget';
+                currentPathRef.current = BASENAME + '/budget';
               }} style={{background: 'none', border: 'none', cursor: 'pointer', padding: '8px 24px', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
                 <IonIcon icon={settings} style={{fontSize: '24px', color: '#666'}} />
               </button>
               <button onClick={() => {
-                const cp = window.location.pathname.replace('/AgriNET', '');
+                const cp = window.location.pathname.replace(BASENAME, '');
                 pushToNavigationHistory(cp, page);
                 setPage(0);
                 history.replace('/info');
-                currentPathRef.current = '/AgriNET/info';
+                currentPathRef.current = BASENAME + '/info';
               }} style={{background: 'none', border: 'none', cursor: 'pointer', padding: '8px 24px', display: 'flex', alignItems: 'center', justifyContent: 'center'}}>
                 <IonIcon icon={informationCircle} style={{fontSize: '24px', color: '#666'}} />
               </button>

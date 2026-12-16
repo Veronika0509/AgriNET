@@ -1,0 +1,21 @@
+- generic [ref=e2]:
+  - generic:
+    - generic:
+      - img "Logo" [ref=e5]
+      - generic [ref=e7]:
+        - main [ref=e13]:
+          - generic [ref=e16]:
+            - img "logo" [ref=e18]
+            - generic [ref=e20]:
+              - generic: Username
+              - textbox "Username" [ref=e22]:
+                - /placeholder: ""
+            - generic [ref=e25]:
+              - generic: Password
+              - textbox "Password" [ref=e27]:
+                - /placeholder: ""
+            - button "sign in" [ref=e30] [cursor=pointer]
+        - tablist [ref=e32]:
+          - generic:
+            - tab [selected] [ref=e34] [cursor=pointer]
+            - tab [ref=e42] [cursor=pointer]

@@ -31,6 +31,7 @@ import { useLayerCreation } from "./hooks/useLayerCreation"
 import { useCollisionResolution } from "./hooks/useCollisionResolution"
 import { useMapVisibility } from "./hooks/useMapVisibility"
 import { loadLayerPreferences } from "../../utils/chartPreferences"
+import { BASENAME } from "../../utils/url"
 
 interface MapProps {
   page: number
@@ -233,7 +234,7 @@ const MapPage: React.FC<MapProps> = (props) => {
         // Currently in sites view → go back to menu
         (window as any).__mapToMenuTimestamp = Date.now()
         props.setPage(0)
-        window.history.replaceState(null, '', '/AgriNET/menu')
+        window.history.replaceState(null, '', BASENAME + '/menu')
         ;(window as any).__popstateHandledByModal = true
       }
     }
@@ -262,7 +263,7 @@ const MapPage: React.FC<MapProps> = (props) => {
           setIsMarkerClicked(false)
         } else {
           (window as any).__mapToMenuTimestamp = Date.now()
-          window.history.replaceState(null, '', '/AgriNET/menu')
+          window.history.replaceState(null, '', BASENAME + '/menu')
           props.setPage(0)
         }
       })

@@ -4,6 +4,7 @@ import axios from 'axios';
 import App from './App';
 import { installAlarmUserHeader } from './utils/alarmUserHeader';
 import { BrowserRouter } from "react-router-dom";
+import { BASENAME } from "./utils/url";
 
 // Identify this client's API version to the server on every request.
 // Without a Version header the server defaults to 13.2 (< 18) and routes weather
@@ -24,7 +25,7 @@ const root = createRoot(container!);
 
 root.render(
   <React.StrictMode>
-    <Router basename="/AgriNET">
+    <Router basename={BASENAME}>
       <App/>
     </Router>
   </React.StrictMode>

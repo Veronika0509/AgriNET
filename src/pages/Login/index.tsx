@@ -15,6 +15,7 @@ import {useState} from "react";
 import { useHistory } from 'react-router-dom';
 import type { UserId } from '../../types';
 import { createUserId } from '../../types';
+import { BASENAME } from '../../utils/url';
 
 interface LoginProps {
   setPage: React.Dispatch<React.SetStateAction<number>>;
@@ -60,7 +61,7 @@ const Login: React.FC<LoginProps> = (props) => {
         props.setPage(0);
         history.replace('/menu');
         // Push extra entry so device back button stays on menu
-        setTimeout(() => window.history.pushState(null, '', '/AgriNET/menu'), 100);
+        setTimeout(() => window.history.pushState(null, '', BASENAME + '/menu'), 100);
       }
     }).catch((error) => {
       console.error('[LOGIN] Login failed:', error);

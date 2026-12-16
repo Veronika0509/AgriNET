@@ -1,6 +1,9 @@
 import type { ChartPageType, SiteId } from '../types'
 
-const BASENAME = '/AgriNET'
+// Path the web app is served under: '/AgriNET' on GitHub Pages and in the native apps,
+// '' (domain root) for builds made with VITE_BASENAME=/ such as v2.agrinet.us.
+const envBase = import.meta.env.VITE_BASENAME as string | undefined
+export const BASENAME = envBase === undefined ? '/AgriNET' : envBase.replace(/\/+$/, '')
 
 // Page number to URL path mapping
 const PAGE_PATHS: Record<number, string> = {

@@ -16,6 +16,7 @@ import axios from 'axios';
 import s from './style.module.css';
 import { useAppContext } from '../../context/AppContext';
 import { getSiteList } from '../Map/data/getSiteList';
+import { BASENAME } from '../../utils/url';
 
 interface MenuProps {
   setPage: React.Dispatch<React.SetStateAction<number>>;
@@ -52,7 +53,7 @@ const Menu: React.FC<MenuProps> = (props) => {
   };
 
   const navigateToInfo = () => {
-    const currentPath = window.location.pathname.replace('/AgriNET', '');
+    const currentPath = window.location.pathname.replace(BASENAME, '');
     pushToNavigationHistory(currentPath, 0);
     (window as any).__infoFromMenu = true;
     props.onBeforeNavigateToInfo?.();
@@ -72,8 +73,8 @@ const Menu: React.FC<MenuProps> = (props) => {
     logout();
     history.replace('/login');
     // Push extra /login entries so back swipes hit /login, not /menu
-    window.history.pushState(null, '', '/AgriNET/login');
-    window.history.pushState(null, '', '/AgriNET/login');
+    window.history.pushState(null, '', BASENAME + '/login');
+    window.history.pushState(null, '', BASENAME + '/login');
   };
 
   // Fetch site list when menu page loads
