@@ -585,7 +585,8 @@ const MapPage: React.FC<MapProps> = (props) => {
 
         return Math.min(latZoom, lngZoom, ZOOM_MAX)
       }
-      const mapDiv = map.getDiv()
+      const mapDiv = map.getDiv?.()
+      if (!mapDiv) return
       const mapDim = {
         height: mapDiv.offsetHeight - 100,
         width: mapDiv.offsetWidth - 100,

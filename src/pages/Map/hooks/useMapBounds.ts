@@ -61,7 +61,8 @@ export const useMapBounds = ({ map, activeOverlays, amountOfSensors, coordinates
       bounds.extend({ lat: coordinate.lat, lng: coordinate.lng })
     })
 
-    const mapDiv = map.getDiv()
+    const mapDiv = map.getDiv?.()
+    if (!mapDiv) return
     const mapDim = {
       height: mapDiv.offsetHeight - 100,
       width: mapDiv.offsetWidth - 100,
