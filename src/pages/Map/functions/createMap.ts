@@ -11,7 +11,7 @@ export const createMap = (
       mapTypeId: "satellite",
       minZoom: 2,
       zoom: 8,
-      mapId: '92dbe7f09fe8e0a5',
+      mapId: 'e3bb5bd7e0c4a41640ae0c54',
       // Keep all controls but disable the default UI to prevent built-in location button
       disableDefaultUI: true,
       // Re-enable only the controls we want
